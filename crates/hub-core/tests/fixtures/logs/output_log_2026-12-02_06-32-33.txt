@@ -1,0 +1,75 @@
+2026.12.02 06:32:34 Debug      -  Odin Serializer ArchitectureInfo initialization with defaults (all unaligned read/writes disabled).
+2026.12.02 06:32:34 Debug      -  Odin Serializer detected whitelisted runtime platform WindowsPlayer and memory read test succeeded; enabling all unaligned memory read/writes.
+2026.12.02 06:32:39 Debug      -  Advertising Service VRChat-Client-TEST01 of type OSCQuery on 51001
+2026.12.02 06:32:40 Debug      -  [Authentication - ÎÍÎÏÏÌÍÌÏÏÍÏÎÌÌÏÌÏÌÍÏÌÍ] Preforming post login checks for Tester (usr_00000013-0000-0000-0000-000000000000)
+2026.12.02 06:32:42 Error      -  [API] [77, 404, Get, -1 https://api.vrchat.cloud/api/1/avatars/avtr_00000002-0000-0000-0000-000000000000] Abandoning request, because - Avatar Not Found
+2026.12.02 06:32:42 Debug      -  [Behaviour] Switching to network region usw (current state: ConnectedToNameServer)
+2026.12.02 06:32:43 Debug      -  [Behaviour] Entering Room: Test Home ⁄ Studio
+2026.12.02 06:32:43 Debug      -  [Behaviour] Joining wrld_00000015-0000-0000-0000-000000000000:10001~private(usr_00000013-0000-0000-0000-000000000000)~region(us)
+2026.12.02 06:33:02 Debug      -  [Behaviour] Loading avatar for Tester
+2026.12.02 06:33:02 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-Sample
+2026.12.02 06:33:04 Debug      -  Loading Avatar Data:avtr_00000007-0000-0000-0000-000000000000
+2026.12.02 06:34:04 Debug      -  Saving Avatar Data:avtr_00000007-0000-0000-0000-000000000000
+2026.12.02 06:37:03 Error      -  [API] [183, 404, Get, -1 https://api.vrchat.cloud/api/1/avatars/avtr_00000002-0000-0000-0000-000000000000] Abandoning request, because - Avatar Not Found
+2026.12.02 06:40:48 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-Sample
+2026.12.02 06:40:48 Debug      -  Saving Avatar Data:avtr_00000007-0000-0000-0000-000000000000
+2026.12.02 06:41:08 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 06:41:08 Debug      -  Saving Avatar Data:avtr_00000007-0000-0000-0000-000000000000
+2026.12.02 06:41:10 Debug      -  Loading Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 06:41:10 Debug      -  Loading Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 06:41:50 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 06:42:52 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 06:42:59 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY
+2026.12.02 06:42:59 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 06:43:01 Debug      -  Loading Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:43:01 Debug      -  Loading Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:44:01 Debug      -  Saving Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:45:02 Debug      -  Saving Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:46:03 Debug      -  Saving Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:52:40 Debug      -  Saving Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:53:45 Debug      -  [Behaviour] OnLeftRoom
+2026.12.02 06:53:45 Debug      -  [Behaviour] Switching to network region us (current state: ConnectedToMasterServer)
+2026.12.02 06:53:46 Debug      -  [Behaviour] Entering Room: Test Club 4․0
+2026.12.02 06:53:46 Debug      -  [Behaviour] Joining wrld_00000014-0000-0000-0000-000000000000:10002~group(grp_00000011-0000-0000-0000-000000000000)~groupAccessType(public)~ageGate~region(use)
+2026.12.02 06:53:56 Debug      -  [Behaviour] Loading avatar for Player1
+2026.12.02 06:53:56 Debug      -  [Behaviour] Loading avatar for Player2
+2026.12.02 06:53:56 Debug      -  [Behaviour] Loading avatar for Player3
+2026.12.02 06:53:56 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY
+2026.12.02 06:54:13 Debug      -  [Behaviour] Switching Player4 to avatar Some Avatar 0
+2026.12.02 06:54:16 Debug      -  [Behaviour] Switching Player5 to avatar Some Avatar 1
+2026.12.02 06:54:24 Debug      -  [Behaviour] Switching Player6 to avatar Some Avatar 2
+2026.12.02 06:54:48 Debug      -  [Behaviour] Switching Player7 to avatar Some Avatar 3
+2026.12.02 06:55:00 Debug      -  Saving Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:58:05 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 06:58:05 Debug      -  Saving Avatar Data:avtr_00000005-0000-0000-0000-000000000000
+2026.12.02 06:59:06 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:02:02 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:03:20 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:04:29 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:16:50 Debug      -  [Behaviour] OnLeftRoom
+  at ÎÍÌÎÌÍÎÎÍÍÍÎÎÍÎÍÏÏÌÏÌÎÏ.OnLeftRoom () [0x00000] in <00000000000000000000000000000000>:0 
+  at ÎÍÌÎÌÍÎÎÍÍÍÎÎÍÎÍÏÏÌÏÌÎÏ.OnLeftRoom () [0x00000] in <00000000000000000000000000000000>:0 
+  at ÎÍÌÎÌÍÎÎÍÍÍÎÎÍÎÍÏÏÌÏÌÎÏ.OnLeftRoom () [0x00000] in <00000000000000000000000000000000>:0 
+2026.12.02 07:16:51 Debug      -  [Behaviour] Switching to network region usw (current state: ConnectedToMasterServer)
+2026.12.02 07:16:52 Debug      -  [Behaviour] Entering Room: Test Home ⁄ Studio
+2026.12.02 07:16:52 Debug      -  [Behaviour] Joining wrld_00000015-0000-0000-0000-000000000000:10003~private(usr_00000013-0000-0000-0000-000000000000)~region(us)
+2026.12.02 07:17:03 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 07:18:04 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:20:10 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 07:20:10 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:20:17 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 07:20:17 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:21:11 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:22:57 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 07:22:57 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:23:58 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:35:06 Debug      -  [Behaviour] Switching Tester to avatar TS-Robot1-Recording
+2026.12.02 07:35:06 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 07:35:06 Debug      -  Loading Avatar Data:avtr_00000004-0000-0000-0000-000000000000
+2026.12.02 07:35:06 Debug      -  Loading Avatar Data:avtr_00000004-0000-0000-0000-000000000000
+2026.12.02 07:36:07 Debug      -  Saving Avatar Data:avtr_00000004-0000-0000-0000-000000000000
+2026.12.02 07:38:41 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-XY-FaceTest
+2026.12.02 07:38:41 Debug      -  Saving Avatar Data:avtr_00000004-0000-0000-0000-000000000000
+2026.12.02 07:39:42 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 08:01:56 Debug      -  Saving Avatar Data:avtr_00000009-0000-0000-0000-000000000000
+2026.12.02 08:04:26 Debug      -  VRCApplication: HandleApplicationQuit at 5511.766

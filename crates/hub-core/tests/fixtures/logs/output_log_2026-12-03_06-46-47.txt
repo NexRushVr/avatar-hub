@@ -1,0 +1,60 @@
+2026.12.03 06:46:49 Debug      -  Odin Serializer ArchitectureInfo initialization with defaults (all unaligned read/writes disabled).
+2026.12.03 06:46:49 Debug      -  Odin Serializer detected whitelisted runtime platform WindowsPlayer and memory read test succeeded; enabling all unaligned memory read/writes.
+2026.12.03 06:46:53 Debug      -  Advertising Service VRChat-Client-TEST03 of type OSCQuery on 51003
+2026.12.03 06:46:54 Debug      -  [Authentication - ÎÍÎÏÏÌÍÌÏÏÍÏÎÌÌÏÌÏÌÍÏÌÍ] Preforming post login checks for Tester (usr_00000013-0000-0000-0000-000000000000)
+2026.12.03 06:46:55 Error      -  [API] [68, 404, Get, -1 https://api.vrchat.cloud/api/1/avatars/avtr_00000002-0000-0000-0000-000000000000] Abandoning request, because - Avatar Not Found
+2026.12.03 06:46:55 Error      -  [API] [79, 404, Get, -1 https://api.vrchat.cloud/api/1/avatars/avtr_00000008-0000-0000-0000-000000000000] Abandoning request, because - Avatar Not Found
+2026.12.03 06:46:56 Debug      -  [Behaviour] Switching to network region usw (current state: ConnectedToNameServer)
+2026.12.03 06:46:57 Debug      -  [Behaviour] Entering Room: Test Home ⁄ Studio
+2026.12.03 06:46:57 Debug      -  [Behaviour] Joining wrld_00000015-0000-0000-0000-000000000000:10005~private(usr_00000013-0000-0000-0000-000000000000)~region(us)
+2026.12.03 06:47:07 Debug      -  [Behaviour] Loading avatar for Tester
+2026.12.03 06:47:07 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 06:47:09 Debug      -  Loading Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 06:47:36 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 06:47:36 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 06:48:09 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 06:51:57 Debug      -  [Behaviour] OnLeftRoom
+2026.12.03 06:51:57 Debug      -  [Behaviour] Switching to network region us (current state: ConnectedToMasterServer)
+2026.12.03 06:51:58 Debug      -  [Behaviour] Entering Room: Test Club 4․0
+2026.12.03 06:51:58 Debug      -  [Behaviour] Joining wrld_00000014-0000-0000-0000-000000000000:10006~group(grp_00000010-0000-0000-0000-000000000000)~groupAccessType(public)~ageGate~region(use)
+2026.12.03 06:52:05 Debug      -  [Behaviour] Loading avatar for Player1
+2026.12.03 06:52:05 Debug      -  [Behaviour] Loading avatar for Player2
+2026.12.03 06:52:05 Debug      -  [Behaviour] Loading avatar for Player3
+2026.12.03 06:52:05 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 06:52:05 Debug      -  [Behaviour] Switching Player4 to avatar Some Avatar 0
+2026.12.03 06:52:18 Debug      -  [Behaviour] Switching Player5 to avatar Some Avatar 1
+2026.12.03 06:52:44 Debug      -  [Behaviour] Switching Player6 to avatar Some Avatar 2
+2026.12.03 06:52:59 Debug      -  [Behaviour] Switching Player7 to avatar Some Avatar 3
+2026.12.03 06:53:08 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 06:54:55 Debug      -  [Behaviour] OnLeftRoom
+  at ÎÍÌÎÌÍÎÎÍÍÍÎÎÍÎÍÏÏÌÏÌÎÏ.OnLeftRoom () [0x00000] in <00000000000000000000000000000000>:0 
+  at ÎÍÌÎÌÍÎÎÍÍÍÎÎÍÎÍÏÏÌÏÌÎÏ.OnLeftRoom () [0x00000] in <00000000000000000000000000000000>:0 
+  at ÎÍÌÎÌÍÎÎÍÍÍÎÎÍÎÍÏÏÌÏÌÎÏ.OnLeftRoom () [0x00000] in <00000000000000000000000000000000>:0 
+2026.12.03 06:54:56 Debug      -  [Behaviour] Entering Room: Test Club 4․0
+2026.12.03 06:54:56 Debug      -  [Behaviour] Joining wrld_00000014-0000-0000-0000-000000000000:10007~group(grp_00000012-0000-0000-0000-000000000000)~groupAccessType(public)~ageGate~region(use)
+2026.12.03 06:55:05 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 06:56:08 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 07:21:43 Debug      -  [Behaviour] Switching Tester to avatar Light Lime Sample FT
+2026.12.03 07:21:43 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 07:21:44 Debug      -  Loading Avatar Data:avtr_00000003-0000-0000-0000-000000000000
+2026.12.03 07:22:44 Debug      -  Saving Avatar Data:avtr_00000003-0000-0000-0000-000000000000
+2026.12.03 07:23:07 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 07:23:07 Debug      -  Saving Avatar Data:avtr_00000003-0000-0000-0000-000000000000
+2026.12.03 07:24:08 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 07:27:17 Debug      -  [Behaviour] OnLeftRoom
+2026.12.03 07:27:18 Debug      -  [Behaviour] Switching to network region usw (current state: ConnectedToMasterServer)
+2026.12.03 07:27:19 Debug      -  [Behaviour] Entering Room: Test Home ⁄ Studio
+2026.12.03 07:27:19 Debug      -  [Behaviour] Joining wrld_00000015-0000-0000-0000-000000000000:10008~private(usr_00000013-0000-0000-0000-000000000000)~region(us)
+2026.12.03 07:27:30 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 07:27:51 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4-Light
+2026.12.03 07:27:51 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 07:27:53 Debug      -  Loading Avatar Data:avtr_00000001-0000-0000-0000-000000000000
+2026.12.03 07:27:53 Debug      -  Loading Avatar Data:avtr_00000001-0000-0000-0000-000000000000
+2026.12.03 07:28:32 Debug      -  Saving Avatar Data:avtr_00000001-0000-0000-0000-000000000000
+2026.12.03 07:29:43 Debug      -  Saving Avatar Data:avtr_00000001-0000-0000-0000-000000000000
+2026.12.03 07:31:23 Debug      -  Saving Avatar Data:avtr_00000001-0000-0000-0000-000000000000
+2026.12.03 07:32:22 Debug      -  [Behaviour] Switching Tester to avatar TS-OC-3․5․4
+2026.12.03 07:32:22 Debug      -  Saving Avatar Data:avtr_00000001-0000-0000-0000-000000000000
+2026.12.03 07:32:44 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 07:55:57 Debug      -  Saving Avatar Data:avtr_00000006-0000-0000-0000-000000000000
+2026.12.03 08:17:15 Debug      -  VRCApplication: HandleApplicationQuit at 5427.53

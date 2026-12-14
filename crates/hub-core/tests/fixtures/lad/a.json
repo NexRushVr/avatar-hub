@@ -1,0 +1,8 @@
+{
+  "eyeHeight": 1.5,
+  "animationParameters": [
+    {"name": "Glasses", "value": 1},
+    {"name": "Hair/Color", "value": 0},
+    {"name": "Bangs", "value": 1}
+  ]
+}

@@ -1,0 +1,67 @@
+import { Button, ComboBox } from "std-widgets.slint";
+import { PaneHeading, Theme } from "theme.slint";
+
+export struct FavouriteChoice { look-id: string, avatar-id: string }
+
+export component FavouritesEditor inherits Rectangle {
+    in property <string> avatar;
+    in property <[string]> labels;
+    in property <[int]> selections;
+    in property <bool> busy;
+    callback pick(int, int);
+    callback dismiss();
+
+    width: 520px;
+    height: content.min-height;
+    background: Theme.raised;
+    border-width: 1px;
+    border-radius: 12px;
+    border-color: #555268;
+    accessible-role: groupbox;
+    accessible-label: title.text;
+    forward-focus: focus;
+    public function focus-editor() { focus.focus(); }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { root.dismiss(); return accept; }
+            return reject;
+        }
+
+        content := VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+            title := PaneHeading { text: "Favourites for " + root.avatar; }
+            VerticalLayout {
+                spacing: 6px;
+                for selected[index] in root.selections : HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        width: 26px;
+                        text: "" + (index + 1);
+                        color: Theme.text;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        min-width: 0px;
+                        model: root.labels;
+                        current-index: selected;
+                        enabled: !root.busy;
+                        accessible-label: "Favourite " + (index + 1);
+                        selected => { root.pick(index + 1, self.current-index); }
+                    }
+                }
+            }
+            Text {
+                text: "In game: add the Avatar Hub Favourites menu to this avatar, then pick Favourite 1–8 in the Expressions menu.";
+                color: Theme.dim;
+                font-size: 15px;
+                wrap: word-wrap;
+            }
+            HorizontalLayout {
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: "Close"; clicked => { root.dismiss(); } }
+            }
+        }
+    }
+}

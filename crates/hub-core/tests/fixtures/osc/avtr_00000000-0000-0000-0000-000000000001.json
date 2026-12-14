@@ -1,0 +1,8 @@
+﻿{
+  "id": "avtr_00000000-0000-0000-0000-000000000001",
+  "name": "TS-OC-3․5․4",
+  "parameters": [
+    { "name": "Glasses", "input": { "address": "/avatar/parameters/Glasses", "type": "Bool" } },
+    { "name": "Hair/Color", "input": { "address": "/avatar/parameters/Hair/Color", "type": "Int" } }
+  ]
+}

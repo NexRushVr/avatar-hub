@@ -1,0 +1,253 @@
+import { Button, ComboBox, ScrollView, Spinner } from "std-widgets.slint";
+import { EmptyState, PaneHeading, Theme } from "theme.slint";
+
+export enum ExtrasSetting { world-hint, own-mix, photo-root, hotkey, auto-sync, thumbnails, keep-logs }
+export struct PhotoCard { index: int, caption: string, thumb: string, cloud-only: bool, notice: string }
+export struct DiffRow { group: string, field: string, left: string, right: string }
+
+component Caption inherits Text {
+    color: Theme.dim;
+    font-size: 14px;
+}
+
+export component HintChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> switch-busy;
+    callback request-switch();
+    horizontal-stretch: 1;
+    min-width: 115px;
+    max-width: 360px;
+    height: 36px;
+    border-radius: 8px;
+    background: #35253c;
+    HorizontalLayout {
+        padding-left: 9px;
+        padding-right: 3px;
+        padding-top: 3px;
+        padding-bottom: 3px;
+        spacing: 5px;
+        Text {
+            text: root.label;
+            accessible-label: root.label;
+            color: #f7d8ed;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Button {
+            min-width: 56px;
+            text: "Switch";
+            accessible-label: root.label + ". Switch avatar";
+            enabled: !root.switch-busy;
+            clicked => { root.request-switch(); }
+        }
+    }
+}
+
+export component PhotoStrip inherits VerticalLayout {
+    in property <[PhotoCard]> cards;
+    in property <int> count;
+    in property <int> page;
+    in property <int> pages;
+    in property <bool> open;
+    in property <bool> busy;
+    in property <string> error;
+    pure callback thumbnail(string, int) -> image;
+    callback toggle();
+    callback turn-page(bool);
+    callback use-photo(int);
+    spacing: 7px;
+
+    Button {
+        height: 33px;
+        text: (root.open ? "−  " : "+  ") + "Photos in this avatar (" + root.count + ")";
+        clicked => { root.toggle(); }
+    }
+    if root.open : VerticalLayout {
+        spacing: 6px;
+        if root.busy && root.cards.length == 0 : Caption { text: "Loading photos…"; }
+        if !root.busy && root.error == "" && root.count == 0 : Caption { text: "No photos match this avatar."; }
+        if root.error != "" : Caption { text: root.error; wrap: word-wrap; }
+        if root.cards.length > 0 : HorizontalLayout {
+            spacing: 7px;
+            for photo in root.cards : Rectangle {
+                background: Theme.raised;
+                border-radius: 8px;
+                horizontal-stretch: 1;
+                min-width: 0px;
+                min-height: photo-content.min-height;
+                photo-content := VerticalLayout {
+                    padding: 6px;
+                    spacing: 5px;
+                    Rectangle {
+                        height: 82px;
+                        border-radius: 5px;
+                        background: #292536;
+                        clip: true;
+                        accessible-role: image;
+                        accessible-label: photo.cloud-only ? photo.notice : "VRChat photo from " + photo.caption;
+                        if photo.thumb != "" : Image {
+                            source: root.thumbnail(photo.thumb, 0);
+                            image-fit: cover;
+                            width: parent.width;
+                            height: parent.height;
+                        }
+                        if photo.thumb == "" : Text {
+                            text: photo.cloud-only ? "☁" : "—";
+                            color: Theme.dim;
+                            font-family: "Segoe UI Symbol";
+                            font-size: 32px;
+                            width: parent.width;
+                            height: parent.height;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                    Caption { text: photo.caption; overflow: elide; }
+                    if photo.notice != "" : Caption { text: photo.notice; wrap: word-wrap; }
+                    if photo.thumb != "" : Button {
+                        min-width: 0px;
+                        text: "Use as picture";
+                        accessible-label: "Use photo from " + photo.caption + " as avatar picture";
+                        enabled: !root.busy;
+                        clicked => { root.use-photo(photo.index); }
+                    }
+                }
+            }
+        }
+        if root.pages > 1 : HorizontalLayout {
+            spacing: 6px;
+            Button { text: "‹ Prev"; accessible-label: "Previous photos"; enabled: !root.busy && root.page > 0; clicked => { root.turn-page(false); } }
+            Caption { text: (root.page + 1) + " / " + root.pages; horizontal-alignment: center; vertical-alignment: center; horizontal-stretch: 1; }
+            Button { text: "Next ›"; accessible-label: "Next photos"; enabled: !root.busy && root.page + 1 < root.pages; clicked => { root.turn-page(true); } }
+        }
+    }
+}
+
+export component OwnMixPrompt inherits Rectangle {
+    in property <string> label;
+    in property <bool> busy;
+    callback save();
+    callback dismiss();
+    background: #312337;
+    border-radius: 9px;
+    min-height: content.min-height;
+    content := VerticalLayout {
+        padding: 8px;
+        spacing: 6px;
+        Text { text: root.label; color: Theme.text; font-size: 15px; wrap: word-wrap; }
+        HorizontalLayout {
+            spacing: 5px;
+            Button { text: "Save a look"; min-width: 0px; enabled: !root.busy; clicked => { root.save(); } }
+            Button { text: "Not for this avatar"; min-width: 0px; enabled: !root.busy; clicked => { root.dismiss(); } }
+        }
+    }
+}
+
+component DiffCell inherits Text {
+    color: Theme.text;
+    font-size: 14px;
+    overflow: elide;
+    vertical-alignment: center;
+}
+
+component DiffValue inherits DiffCell {
+    wrap: char-wrap;
+    overflow: clip;
+}
+
+export component DiffPanel inherits Rectangle {
+    in property <string> avatar;
+    in property <[string]> labels;
+    in property <int> index;
+    in property <[DiffRow]> rows;
+    in property <bool> busy;
+    in property <string> error;
+    callback choose(int);
+    callback dismiss();
+    property <length> field-width: (root.width - 54px) * 0.29;
+    property <length> value-width: (root.width - 72px - root.field-width) / 2;
+    public function focus-panel() { close.focus(); }
+    background: Theme.pane;
+    border-radius: 16px;
+    border-color: #555268;
+    border-width: 1px;
+    clip: true;
+
+    VerticalLayout {
+        padding: 18px;
+        spacing: 10px;
+        HorizontalLayout {
+            spacing: 8px;
+            PaneHeading { text: "Compare avatars"; horizontal-stretch: 1; }
+            close := Button { text: "Close"; clicked => { root.dismiss(); } }
+        }
+        HorizontalLayout {
+            spacing: 12px;
+            DiffCell { text: root.avatar; width: (parent.width - 12px) / 2; font-size: 16px; font-weight: 700; }
+            ComboBox {
+                model: root.labels;
+                current-index: root.index;
+                enabled: !root.busy && root.labels.length > 0;
+                accessible-label: "Comparison avatar";
+                selected => { root.choose(self.current-index); }
+            }
+        }
+        if root.busy : HorizontalLayout {
+            spacing: 8px;
+            Spinner { width: 24px; height: 24px; indeterminate: true; }
+            Caption { text: "Reading avatar differences…"; vertical-alignment: center; }
+        }
+        if root.error != "" : EmptyState { title: "Could not compare avatars"; message: root.error; }
+        if !root.busy && root.error == "" && root.rows.length == 0 : EmptyState {
+            title: root.labels.length == 0 ? "No other avatars available" : root.index < 0 ? "Choose an avatar to compare" : "No recorded differences";
+        }
+        if !root.busy && root.error == "" && root.rows.length > 0 : VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 5px;
+            HorizontalLayout {
+                padding-left: 9px;
+                padding-right: 9px;
+                spacing: 9px;
+                DiffCell { text: "Field"; color: Theme.dim; width: root.field-width; }
+                DiffCell { text: root.avatar; color: Theme.dim; width: root.value-width; }
+                DiffCell { text: root.labels[root.index]; color: Theme.dim; width: root.value-width; }
+            }
+            ScrollView {
+                vertical-stretch: 1;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, changes.min-height);
+                changes := VerticalLayout {
+                    spacing: 3px;
+                    for entry[i] in root.rows : VerticalLayout {
+                        spacing: 3px;
+                        if i == 0 || root.rows[i - 1].group != entry.group : HorizontalLayout {
+                            padding-top: 6px;
+                            padding-bottom: 3px;
+                            PaneHeading { text: entry.group; font-size: 16px; }
+                        }
+                        Rectangle {
+                            background: Theme.raised;
+                            border-radius: 6px;
+                            min-height: max(31px, cells.min-height);
+                            cells := HorizontalLayout {
+                                padding-left: 9px;
+                                padding-right: 9px;
+                                padding-top: 5px;
+                                padding-bottom: 5px;
+                                spacing: 9px;
+                                DiffValue { text: entry.field; width: root.field-width; }
+                                DiffValue { text: entry.left; width: root.value-width; }
+                                DiffValue { text: entry.right; color: #ffb9d8; width: root.value-width; }
+                            }
+                        }
+                    }
+                    Rectangle { vertical-stretch: 1; }
+                }
+            }
+        }
+        if root.rows.length == 0 || root.busy || root.error != "" : Rectangle { vertical-stretch: 1; }
+    }
+}

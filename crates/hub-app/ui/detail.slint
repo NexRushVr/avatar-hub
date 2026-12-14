@@ -1,0 +1,338 @@
+import { Button, ScrollView } from "std-widgets.slint";
+import { AvatarPicture, AvatarTile } from "avatar-grid.slint";
+import { FolderButton } from "folder-editor.slint";
+import { FolderTile, GemPane, GemShape } from "gem.slint";
+import { EmptyState, PaneHeading, Theme } from "theme.slint";
+import { OwnMixPrompt, PhotoCard, PhotoStrip } from "extras.slint";
+import { UiLevel } from "ui-level.slint";
+
+export struct AvatarInfo {
+    card: AvatarTile,
+    history: [string],
+    wear: string,
+    sessions: string,
+    top-world: string,
+}
+
+component StatLabel inherits Text {
+    color: Theme.dim;
+    font-size: 15px;
+    font-weight: 600;
+    overflow: elide;
+}
+
+component StatValue inherits Text {
+    color: Theme.text;
+    font-size: 16px;
+    overflow: elide;
+}
+
+export component AvatarDetailPane inherits Rectangle {
+    in property <AvatarInfo> info;
+    in property <bool> selection-missing;
+    in property <[FolderTile]> look-tiles;
+    in property <int> look-page;
+    in property <int> look-page-count;
+    in property <bool> looks-dimmed;
+    in property <string> looks-overlay;
+    in property <string> most-used-look;
+    in property <string> favourites-line;
+    in property <bool> favourites-busy;
+    in property <bool> look-busy;
+    in property <bool> switch-busy;
+    in property <string> switch-target;
+    in property <string> switch-message;
+    in property <string> missing-message;
+    in property <string> family-line;
+    in property <bool> compact-actions;
+    in property <string> twin-label;
+    in property <string> mix-prompt;
+    in property <[PhotoCard]> photo-cards;
+    in property <int> photo-count;
+    in property <int> photo-page;
+    in property <int> photo-pages;
+    in property <bool> photos-open;
+    in property <bool> photos-busy;
+    in property <string> photo-error;
+    in-out property <bool> history-expanded;
+    callback open-family();
+    pure callback shapes(int, float, float) -> [GemShape];
+    pure callback hit(int, float, float, float, float) -> int;
+    callback switch-look(string);
+    callback look-context(string);
+    callback save-look();
+    callback edit-favourites();
+    callback switch-twin();
+    callback compare();
+    callback copy-ai-bundle();
+    callback save-mix();
+    callback dismiss-mix();
+    callback toggle-photos();
+    callback turn-photo-page(bool);
+    callback use-photo(int);
+    callback remove-missing();
+    callback turn-page(int);
+    pure callback thumbnail(string, int) -> image;
+
+    scroll := ScrollView {
+        y: 0px;
+        height: parent.height - (root.info.card.id == "" ? 0px : 50px);
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, body.min-height);
+
+        body := VerticalLayout {
+            padding: 16px;
+            padding-top: 12px;
+            spacing: 6px;
+
+            if root.info.card.id == "" : EmptyState {
+                height: 124px;
+                title: root.selection-missing ? "Avatar unavailable" : "Choose an avatar";
+                message: root.selection-missing ? "The selected avatar is missing from this database."
+                    : UiLevel.level >= 1 ? "Select a tile to see wear history and looks." : "Select a tile to see its looks.";
+            }
+
+            if root.info.card.id != "" : VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 6px;
+                HorizontalLayout {
+                    spacing: 13px;
+                    AvatarPicture {
+                        width: 70px;
+                        height: 70px;
+                        border-radius: 12px;
+                        initials-size: 25px;
+                        card: root.info.card;
+            thumbnail: root.info.card.thumbnail-path == "" ? @image-url("") : root.thumbnail(root.info.card.thumbnail-path, root.info.card.thumbnail-revision);
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 4px;
+                        Text {
+                            text: root.info.card.name;
+                            color: Theme.text;
+                            font-size: 21px;
+                            font-weight: 750;
+                            overflow: elide;
+                        }
+                        if UiLevel.level >= 1 : StatLabel { text: root.info.card.summary; }
+                    }
+                }
+                if UiLevel.level >= 2 : Button {
+                    height: 34px;
+                    text: root.family-line == "" ? "View family" : root.family-line;
+                    min-width: 0px;
+                    accessible-label: root.family-line == "" ? "View family" : "View family for " + root.family-line;
+                    clicked => { root.open-family(); }
+                }
+                if UiLevel.level >= 2 && root.twin-label != "" : Button {
+                    height: 33px;
+                    text: root.twin-label;
+                    enabled: !root.switch-busy && !root.look-busy;
+                    clicked => { root.switch-twin(); }
+                }
+                if UiLevel.level >= 2 : HorizontalLayout {
+                    spacing: 7px;
+                    Button { text: "Compare…"; min-width: 0px; clicked => { root.compare(); } }
+                    Button { text: "Copy AI bundle"; min-width: 0px; clicked => { root.copy-ai-bundle(); } }
+                }
+                if UiLevel.level >= 2 : PhotoStrip {
+                    cards: root.photo-cards;
+                    count: root.photo-count;
+                    page: root.photo-page;
+                    pages: root.photo-pages;
+                    open: root.photos-open;
+                    busy: root.photos-busy;
+                    error: root.photo-error;
+                    thumbnail(path, revision) => { return root.thumbnail(path, revision); }
+                    toggle => { root.toggle-photos(); }
+                    turn-page(next) => { root.turn-photo-page(next); }
+                    use-photo(index) => { root.use-photo(index); }
+                }
+                if root.favourites-line != "" : HorizontalLayout {
+                    spacing: 8px;
+                    StatLabel { text: root.favourites-line; vertical-alignment: center; }
+                    Rectangle { horizontal-stretch: 1; }
+                    Button {
+                        text: "Edit…";
+                        accessible-label: "Edit favourites";
+                        enabled: !root.favourites-busy;
+                        clicked => { root.edit-favourites(); }
+                    }
+                }
+            }
+
+            if root.info.card.id != "" : VerticalLayout {
+                vertical-stretch: root.look-tiles.length > 0 ? 1 : 0;
+                spacing: 6px;
+                PaneHeading { text: "Looks"; }
+                if UiLevel.level >= 2 && root.mix-prompt != "" : OwnMixPrompt {
+                    label: root.mix-prompt;
+                    busy: root.look-busy || root.switch-busy;
+                    save => { root.save-mix(); }
+                    dismiss => { root.dismiss-mix(); }
+                }
+                if UiLevel.level >= 1 && root.most-used-look != "" : Text {
+                    text: "Most-used look · " + root.most-used-look;
+                    color: Theme.dim;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                }
+                if root.look-tiles.length == 0 : EmptyState {
+                    height: 70px;
+                    title: "No looks yet";
+                }
+                if root.look-tiles.length > 0 : Rectangle {
+                    property <length> offline-height: root.looks-dimmed ? 32px : 0px;
+                    property <length> tile-height: self.height - self.offline-height;
+                    min-height: 320px + self.offline-height;
+                    vertical-stretch: 1;
+                    GemPane {
+                        width: parent.width;
+                        height: parent.tile-height;
+                        tiles: root.look-tiles;
+                        selected: -1;
+                        busy: root.look-busy;
+                        dimmed: root.looks-dimmed;
+                        busy-id: root.switch-target;
+                        accepts-drop: false;
+                        activate-on-arrow: false;
+                        pane-label: "Look tiles";
+                        shapes(n, w, h) => { return root.shapes(n, w, h); }
+                        hit(n, w, h, x, y) => { return root.hit(n, w, h, x, y); }
+                        drill(index) => { root.switch-look(root.look-tiles[index].id); }
+                        context(id) => { root.look-context(id); }
+                    }
+                    if root.looks-dimmed : Rectangle {
+                        width: parent.width;
+                        height: 28px;
+                        y: parent.tile-height + 4px;
+                        border-radius: 8px;
+                        background: #292332;
+                        Text {
+                            text: root.looks-overlay;
+                            color: Theme.text;
+                            font-size: 15px;
+                            horizontal-alignment: center;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+                if root.look-page-count > 1 : HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Previous";
+                        accessible-label: "Previous page of looks";
+                        enabled: root.look-page > 0;
+                        clicked => { root.turn-page(root.look-page - 1); }
+                    }
+                    StatLabel {
+                        text: (root.look-page + 1) + " / " + root.look-page-count;
+                        vertical-alignment: center;
+                        horizontal-alignment: center;
+                    }
+                    Button {
+                        text: "Next";
+                        accessible-label: "Next page of looks";
+                        enabled: root.look-page + 1 < root.look-page-count;
+                        clicked => { root.turn-page(root.look-page + 1); }
+                    }
+                }
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 8px;
+                    FolderButton {
+                        label: root.compact-actions ? "Switch" : "Switch (as last saved)";
+                        a11y-label: "Switch (as last saved)";
+                        working: root.switch-busy && root.switch-target == "";
+                        enabled: !root.look-busy;
+                        clicked => { root.switch-look(""); }
+                    }
+                    Button {
+                        text: root.compact-actions ? "Save look" : "Save current look";
+                        accessible-label: "Save current look";
+                        enabled: !root.look-busy && !root.switch-busy;
+                        clicked => { root.save-look(); }
+                    }
+                }
+                if root.switch-message != "" : Text {
+                    text: root.switch-message;
+                    color: Theme.text;
+                    font-size: 15px;
+                    wrap: word-wrap;
+                    accessible-role: text;
+                }
+                if root.missing-message != "" : VerticalLayout {
+                    spacing: 6px;
+                    Text {
+                        text: root.missing-message;
+                        color: Theme.danger;
+                        font-size: 15px;
+                        wrap: word-wrap;
+                    }
+                    FolderButton {
+                        label: "Remove them from this look";
+                        enabled: !root.look-busy && !root.switch-busy;
+                        working: root.look-busy;
+                        clicked => { root.remove-missing(); }
+                    }
+                }
+            }
+
+            if root.info.card.id != "" && root.history-expanded : VerticalLayout {
+                vertical-stretch: 0;
+                spacing: 8px;
+                if UiLevel.level >= 1 : Rectangle {
+                    min-height: stats.min-height;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: Theme.line;
+                    background: Theme.raised;
+                    stats := VerticalLayout {
+                        padding: 13px;
+                        spacing: 8px;
+                        StatLabel { text: "Wear history"; }
+                        StatValue { text: root.info.wear; }
+                        Rectangle { height: 1px; background: Theme.line; }
+                        StatLabel { text: "Last 7 days"; }
+                        StatValue { text: root.info.sessions; }
+                        StatLabel { text: "Top world"; }
+                        StatValue { text: root.info.top-world; }
+                    }
+                }
+                if root.info.history.length > 0 : VerticalLayout {
+                    spacing: 4px;
+                    StatLabel { text: "Name history"; }
+                    for name in root.info.history : StatValue { text: name; }
+                }
+
+            }
+            if root.info.card.id == "" || root.look-tiles.length == 0 : Rectangle {
+                vertical-stretch: 1;
+            }
+        }
+    }
+    if root.info.card.id != "" && (UiLevel.level >= 1 || root.info.history.length > 0) : HorizontalLayout {
+        x: 0px;
+        y: parent.height - self.height;
+        width: 100%;
+        height: 50px;
+        padding-left: 16px;
+        padding-right: 16px;
+        padding-bottom: 16px;
+        Button {
+            height: 34px;
+            text: root.history-expanded ? "−  History" : "+  History";
+            accessible-label: root.history-expanded ? "Collapse history" : "Expand history";
+            clicked => {
+                root.history-expanded = !root.history-expanded;
+                if (root.history-expanded) {
+                    scroll.content-y = min(0px, scroll.visible-height - scroll.content-height);
+                } else {
+                    scroll.content-y = 0px;
+                }
+            }
+        }
+    }
+}

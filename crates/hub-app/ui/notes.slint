@@ -1,0 +1,360 @@
+import { Button, ProgressIndicator, ScrollView, Spinner } from "std-widgets.slint";
+import { HubLineEdit, HubTextEdit } from "vr-keyboard.slint";
+import { FolderButton } from "folder-editor.slint";
+import { EmptyState, PaneHeading, Theme } from "theme.slint";
+import { UiLevel } from "ui-level.slint";
+
+export enum NotesPage { closed, draft, list, consent, edit }
+export struct NoteCard {
+    id: string,
+    kind: string,
+    date: string,
+    text: string,
+    has-audio: bool,
+    has-transcript: bool,
+    transcript: string,
+    done: bool,
+    fixed-in: string,
+}
+export struct NoteGroupView { id: string, title: string, can-copy: bool, cards: [NoteCard] }
+
+export global Notes {
+    in-out property <NotesPage> page;
+    in property <int> count;
+    in property <[NoteGroupView]> groups;
+    in property <string> avatar-name;
+    in property <bool> recording;
+    in property <bool> record-finishing;
+    in property <bool> has-audio;
+    in property <bool> busy;
+    in property <bool> loading;
+    in property <string> busy-id;
+    in property <string> busy-action;
+    in property <string> notice;
+    in property <int> model-index;
+    in property <bool> model-busy;
+    in property <[string]> download-items;
+    in property <bool> downloading;
+    in property <float> progress;
+    in-out property <string> search;
+    in-out property <NoteCard> editing;
+    in-out property <bool> editing-transcript;
+
+    callback mark();
+    callback mark-current();
+    callback open-list();
+    callback close();
+    callback record(bool);
+    callback discard-audio();
+    callback save(string, string);
+    callback search-changed();
+    callback play(string);
+    callback copy(string, bool);
+    callback transcribe(string);
+    callback approve-download(bool);
+    callback finish-edit(string, string, bool);
+    callback change-model(int);
+    callback hide-features();
+}
+
+component BodyText inherits Text {
+    color: Theme.text;
+    font-size: 15px;
+    wrap: word-wrap;
+}
+
+component VoiceButton inherits Rectangle {
+    in property <bool> enabled;
+    property <bool> keyboard-held;
+    property <int> tenths;
+    height: 38px;
+    min-width: 188px;
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: focus.has-focus || Notes.recording ? Theme.accent : Theme.line;
+    background: Notes.recording ? #442938 : area.has-hover ? #353141 : Theme.pane;
+    accessible-role: button;
+    accessible-label: label.text;
+    accessible-enabled: root.enabled;
+    forward-focus: focus;
+
+    changed keyboard-held => { Notes.record(root.keyboard-held); }
+    changed enabled => { if (!root.enabled) { root.keyboard-held = false; } }
+    Timer {
+        interval: 100ms;
+        running: Notes.recording;
+        triggered => { root.tenths += 1; }
+    }
+    label := BodyText {
+        text: Notes.recording ? "Recording · " + floor(root.tenths / 10) + "." + mod(root.tenths, 10) + " s"
+            : Notes.record-finishing ? "Saving audio…" : "Hold to talk";
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    focus := FocusScope {
+        enabled: root.enabled;
+        changed has-focus => { if (!self.has-focus) { root.keyboard-held = false; } }
+        key-pressed(event) => {
+            if (event.text == " " || event.text == Key.Return) {
+                if (!root.keyboard-held && !event.repeat) {
+                    root.tenths = 0;
+                    root.keyboard-held = true;
+                }
+                return accept;
+            }
+            return reject;
+        }
+        key-released(event) => {
+            if (event.text == " " || event.text == Key.Return) { root.keyboard-held = false; return accept; }
+            return reject;
+        }
+    }
+    area := TouchArea {
+        enabled: root.enabled;
+        mouse-cursor: pointer;
+        changed pressed => {
+            if (self.pressed) {
+                focus.focus();
+                root.tenths = 0;
+            }
+            Notes.record(self.pressed);
+        }
+    }
+}
+
+component DraftPane inherits VerticalLayout {
+    property <bool> idea;
+    property <bool> blocked: Notes.busy || Notes.recording || Notes.record-finishing;
+    spacing: 12px;
+    PaneHeading { text: "Mark for improvement"; }
+    BodyText { text: Notes.avatar-name; color: Theme.dim; }
+    HorizontalLayout {
+        spacing: 8px;
+        Button {
+            text: "Bug";
+            primary: !root.idea;
+            accessible-checkable: true;
+            accessible-checked: !root.idea;
+            enabled: !root.blocked;
+            clicked => { root.idea = false; }
+        }
+        Button {
+            text: "Idea";
+            primary: root.idea;
+            accessible-checkable: true;
+            accessible-checked: root.idea;
+            enabled: !root.blocked;
+            clicked => { root.idea = true; }
+        }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    message := HubTextEdit {
+        font-size: 15px;
+        accessible-label: "Note text";
+        placeholder-text: "What would you improve?";
+        min-height: 114px;
+        enabled: !Notes.busy;
+        init => { self.focus(); }
+    }
+    if UiLevel.level >= 2 : HorizontalLayout {
+        spacing: 10px;
+        VoiceButton { enabled: !Notes.busy && !Notes.record-finishing; }
+        if Notes.has-audio : BodyText { text: "Audio ready"; vertical-alignment: center; color: Theme.ok; }
+        if Notes.has-audio : Button { text: "Discard audio"; enabled: !root.blocked; clicked => { Notes.discard-audio(); } }
+        Rectangle { horizontal-stretch: 1; }
+    }
+    if Notes.notice != "" : BodyText { text: Notes.notice; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Cancel"; enabled: !root.blocked; clicked => { Notes.close(); } }
+        FolderButton {
+            label: "Save note";
+            working: Notes.busy;
+            enabled: !root.blocked && (message.text != "" || (UiLevel.level >= 2 && Notes.has-audio));
+            clicked => { Notes.save(root.idea ? "idea" : "bug", message.text); }
+        }
+    }
+}
+
+component CardPane inherits Rectangle {
+    in property <NoteCard> card;
+    property <bool> working: Notes.busy && Notes.busy-id == root.card.id;
+    border-radius: 9px;
+    border-width: 1px;
+    border-color: Theme.line;
+    background: Theme.pane;
+    min-height: card-content.min-height;
+
+    card-content := VerticalLayout {
+        padding: 12px;
+        spacing: 8px;
+        BodyText {
+            text: root.card.kind + " · " + root.card.date + (root.card.done
+                ? " · Done" + (root.card.fixed-in == "" ? "" : " · Fixed in " + root.card.fixed-in) : "");
+            font-weight: 650;
+            color: Theme.dim;
+        }
+        if root.card.text != "" : BodyText { text: root.card.text; }
+        if root.card.has-transcript : BodyText {
+            text: root.card.transcript == "" ? "Transcript is empty" : "Transcript · " + root.card.transcript;
+            color: Theme.dim;
+        }
+        HorizontalLayout {
+            spacing: 8px;
+            if UiLevel.level >= 2 && root.card.has-audio : FolderButton {
+                label: "▶ Play";
+                a11y-label: "Play recording";
+                working: root.working && Notes.busy-action == "play";
+                enabled: !Notes.busy;
+                clicked => { Notes.play(root.card.id); }
+            }
+            if UiLevel.level >= 2 && root.card.has-audio && !root.card.has-transcript : FolderButton {
+                label: "Transcribe";
+                working: root.working && Notes.busy-action == "transcribe";
+                enabled: !Notes.busy;
+                clicked => { Notes.transcribe(root.card.id); }
+            }
+            if UiLevel.level >= 2 && root.card.has-transcript : Button {
+                text: "Edit transcript";
+                enabled: !Notes.busy;
+                clicked => { Notes.editing = root.card; Notes.editing-transcript = true; Notes.page = NotesPage.edit; }
+            }
+            if !root.card.done : Button {
+                text: "Done";
+                enabled: !Notes.busy;
+                clicked => { Notes.editing = root.card; Notes.editing-transcript = false; Notes.page = NotesPage.edit; }
+            }
+            FolderButton {
+                label: "Copy for AI";
+                working: root.working && Notes.busy-action == "copy";
+                enabled: !Notes.busy;
+                clicked => { Notes.copy(root.card.id, false); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+        }
+    }
+}
+
+component ListPane inherits VerticalLayout {
+    spacing: 12px;
+    HorizontalLayout {
+        spacing: 10px;
+        PaneHeading { text: "To fix (" + Notes.count + ")"; horizontal-stretch: 1; }
+        if Notes.loading : Spinner { width: 28px; height: 28px; indeterminate: true; }
+        HubLineEdit {
+            width: 215px;
+            text <=> Notes.search;
+            placeholder-text: "Search open and done notes…";
+            accessible-label: "Search open and done notes";
+            edited => { debounce.restart(); }
+        }
+        Button { text: "Close"; enabled: !Notes.busy; clicked => { Notes.close(); } }
+    }
+    debounce := Timer { interval: 180ms; running: false; triggered => { self.stop(); Notes.search-changed(); } }
+    if Notes.notice != "" : BodyText { text: Notes.notice; }
+    if UiLevel.level >= 2 && Notes.downloading : ProgressIndicator { progress: Notes.progress; height: 7px; }
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, note-groups.min-height);
+
+        note-groups := VerticalLayout {
+            alignment: start;
+            spacing: 16px;
+            if Notes.groups.length == 0 && !Notes.loading : EmptyState {
+                height: 100px;
+                title: Notes.search == "" ? "No open notes" : "No matching notes";
+            }
+            for group in Notes.groups : VerticalLayout {
+                spacing: 8px;
+                HorizontalLayout {
+                    spacing: 12px;
+                    BodyText { text: group.title; font-size: 19px; font-weight: 700; vertical-alignment: center; horizontal-stretch: 1; }
+                    if group.can-copy : FolderButton {
+                        label: "Copy all for " + group.title;
+                        max-width: 360px;
+                        vertical-stretch: 0;
+                        working: Notes.busy && Notes.busy-action == "copy" && Notes.busy-id == group.id;
+                        enabled: !Notes.busy;
+                        clicked => { Notes.copy(group.id, true); }
+                    }
+                }
+                for card in group.cards : CardPane { card: card; }
+            }
+        }
+    }
+}
+
+component ConsentPane inherits VerticalLayout {
+    spacing: 12px;
+    PaneHeading { text: "Download speech files?"; }
+    for item in Notes.download-items : BodyText { text: item; }
+    BodyText { text: "Avatar Hub downloads the speech program and a speech model once. Your recordings stay on this PC."; color: Theme.dim; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Not now"; init => { self.focus(); } clicked => { Notes.approve-download(false); } }
+        Button { text: "Download and transcribe"; clicked => { Notes.approve-download(true); } }
+    }
+}
+
+component EditPane inherits VerticalLayout {
+    spacing: 12px;
+    PaneHeading { text: Notes.editing-transcript ? "Edit transcript" : "Mark note done"; }
+    if Notes.editing-transcript : HubTextEdit {
+        text <=> root.value;
+        accessible-label: "Transcript";
+        min-height: 126px;
+        enabled: !Notes.busy;
+        init => { self.focus(); }
+    }
+    if !Notes.editing-transcript : HubLineEdit {
+        text <=> root.value;
+        accessible-label: "Fixed in (optional)";
+        placeholder-text: "Fixed in (optional)";
+        enabled: !Notes.busy;
+        init => { self.focus(); }
+    }
+    property <string> value: Notes.editing-transcript ? Notes.editing.transcript : "";
+    if Notes.notice != "" : BodyText { text: Notes.notice; }
+    HorizontalLayout {
+        spacing: 8px;
+        Rectangle { horizontal-stretch: 1; }
+        Button { text: "Cancel"; enabled: !Notes.busy; clicked => { Notes.close(); } }
+        FolderButton {
+            label: Notes.editing-transcript ? "Save transcript" : "Done";
+            working: Notes.busy;
+            enabled: !Notes.busy;
+            clicked => { Notes.finish-edit(Notes.editing.id, root.value, Notes.editing-transcript); }
+        }
+    }
+}
+
+export component NotesPanel inherits Rectangle {
+    in property <length> list-height;
+    width: Notes.page == NotesPage.list ? 740px : 560px;
+    height: Notes.page == NotesPage.list ? root.list-height : body.min-height;
+    background: Theme.raised;
+    border-width: 1px;
+    border-radius: 14px;
+    border-color: #555268;
+    accessible-role: groupbox;
+    accessible-label: Notes.page == NotesPage.draft ? "Mark for improvement" : "To fix";
+    forward-focus: focus;
+    public function focus-panel() { focus.focus(); }
+    focus := FocusScope {
+        enabled: UiLevel.level >= 1 && Notes.page != NotesPage.closed;
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { Notes.close(); return accept; }
+            return reject;
+        }
+        body := VerticalLayout {
+            padding: 18px;
+            if Notes.page == NotesPage.draft : DraftPane {}
+            if Notes.page == NotesPage.list : ListPane {}
+            if UiLevel.level >= 2 && Notes.page == NotesPage.consent : ConsentPane {}
+            if Notes.page == NotesPage.edit : EditPane {}
+        }
+    }
+}

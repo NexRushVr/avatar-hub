@@ -1,0 +1,275 @@
+import { ScrollView } from "std-widgets.slint";
+import { EmptyState, Theme } from "theme.slint";
+import { UiLevel } from "ui-level.slint";
+
+export enum GridSort { last-worn, most-worn, name }
+export struct AvatarTile {
+    id: string,
+    name: string,
+    initials: string,
+    thumbnail-path: string,
+    thumbnail-revision: int,
+    tint: color,
+    shade: color,
+    ink: color,
+    summary: string,
+    from-rule: bool,
+}
+
+export component AvatarPicture inherits Rectangle {
+    in property <AvatarTile> card;
+    in property <image> thumbnail;
+    in property <length> initials-size: 40px;
+    background: @linear-gradient(135deg, root.card.tint, root.card.shade);
+    clip: true;
+
+    if root.thumbnail.width > 0 : Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.thumbnail;
+        image-fit: cover;
+    }
+    if root.thumbnail.width == 0 : Text {
+        text: root.card.initials;
+        color: root.card.ink;
+        font-size: root.initials-size;
+        font-weight: 750;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+component GridCard inherits Rectangle {
+    in property <AvatarTile> card;
+    in property <bool> selected;
+    in property <bool> wearing;
+    in property <length> picture-height;
+    pure callback thumbnail(string, int) -> image;
+    pure callback drag-data(string) -> data-transfer;
+    callback activate();
+    callback switch-last-look();
+    callback context();
+
+    background: Theme.raised;
+    border-radius: 13px;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected ? Theme.accent : click.has-hover ? #626077 : Theme.line;
+    clip: true;
+    accessible-role: button;
+    accessible-label: root.card.name;
+    accessible-description: UiLevel.level >= 1
+        ? root.card.summary + (root.card.from-rule ? " · Added by rule" : "")
+        : root.card.from-rule ? "Added by rule" : "";
+    accessible-action-default => { root.activate(); }
+
+    AvatarPicture {
+        x: 2px;
+        y: 2px;
+        width: parent.width - 4px;
+        height: root.picture-height;
+        border-radius: 11px;
+        card: root.card;
+        thumbnail: root.card.thumbnail-path == "" ? @image-url("") : root.thumbnail(root.card.thumbnail-path, root.card.thumbnail-revision);
+
+        if root.wearing : Rectangle {
+            x: 9px;
+            y: 9px;
+            width: 90px;
+            height: 26px;
+            border-radius: 13px;
+            background: Theme.ok;
+            Text {
+                text: "WEARING";
+                color: black;
+                font-size: 15px;
+                font-weight: 750;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+
+        if root.card.from-rule : Rectangle {
+            x: parent.width - self.width - 9px;
+            y: 9px;
+            width: 46px;
+            height: 26px;
+            border-radius: 13px;
+            background: Theme.raised;
+            Text {
+                text: "rule";
+                color: Theme.text;
+                font-size: 15px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+        }
+    }
+
+    Text {
+        x: 12px;
+        y: root.picture-height + 10px;
+        width: parent.width - 24px;
+        text: root.card.name;
+        color: white;
+        font-size: 16px;
+        font-weight: 700;
+        overflow: elide;
+    }
+    if UiLevel.level >= 1 : Text {
+        x: 12px;
+        y: root.picture-height + 33px;
+        width: parent.width - 24px;
+        text: root.card.summary;
+        color: white;
+        font-size: 15px;
+        overflow: elide;
+    }
+
+    DragArea {
+        allow-copy: true;
+        data: root.drag-data(root.card.id);
+
+        click := TouchArea {
+            mouse-cursor: pointer;
+            clicked => { root.activate(); }
+            // Double-click: switch straight to this avatar in the look it was last worn in.
+            double-clicked => { root.switch-last-look(); }
+            pointer-event(event) => {
+                if (event.button == PointerEventButton.right && event.kind == PointerEventKind.down) { root.context(); }
+            }
+        }
+    }
+}
+
+export component AvatarGrid inherits Rectangle {
+    in property <[AvatarTile]> cards;
+    in property <string> wearing-id;
+    in property <string> selected-id;
+    in property <int> active-index: -1;
+    in property <bool> filtering;
+    in property <string> empty-message: "Turn on OSC in VRChat and wear an avatar to see it here. Or sign in under Settings to list your own avatars.";
+    pure callback thumbnail(string, int) -> image;
+    pure callback drag-data(string) -> data-transfer;
+    callback select(string);
+    callback switch-last-look(string);
+    callback context(string);
+
+    property <length> gap: 13px;
+    property <length> grid-padding: 16px;
+    property <length> grid-width: scroll.visible-width - 2 * root.grid-padding;
+    property <int> columns: max(1, floor((root.grid-width + root.gap) / (185px + root.gap)));
+    property <length> tile-width: (root.grid-width - (root.columns - 1) * root.gap) / root.columns;
+    property <length> picture-height: (root.tile-width - 4px) * 0.75;
+    property <length> tile-height: root.picture-height + (UiLevel.level >= 1 ? 60px : 39px);
+    property <length> row-step: root.tile-height + root.gap;
+    property <int> rows: ceil(root.cards.length / (root.columns * 1.0));
+    property <int> keep-scroll-index: -2;
+
+    public function reset-scroll() { scroll.content-y = 0px; }
+    public function keep-scroll(previous-index: int) {
+        // A reload can re-sort the selected card while the user is looking elsewhere.
+        if (root.active-index != previous-index) { root.keep-scroll-index = root.active-index; }
+        scroll.content-y = clamp(scroll.content-y, scroll.visible-height - scroll.content-height, 0px);
+    }
+
+    function reveal(index: int) {
+        if (index >= 0 && root.row-step > 0px) {
+            let tile-top = root.grid-padding + floor(index / (root.columns * 1.0)) * root.row-step;
+            let tile-bottom = tile-top + root.tile-height;
+            if (tile-top < -scroll.content-y) {
+                scroll.content-y = -tile-top + root.grid-padding;
+            } else if (tile-bottom > scroll.visible-height - scroll.content-y) {
+                scroll.content-y = min(0px, scroll.visible-height - tile-bottom - root.grid-padding);
+            }
+        }
+    }
+    changed active-index => {
+        if (root.active-index != root.keep-scroll-index) { root.reveal(root.active-index); }
+        root.keep-scroll-index = -2;
+    }
+
+    function choose(index: int) {
+        if (root.cards.length > 0) {
+            let target = index.clamp(0, root.cards.length - 1);
+            root.select(root.cards[target].id);
+            root.reveal(target);
+        }
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        accessible-role: groupbox;
+        accessible-label: "Avatar tiles";
+        accessible-description: "Use arrow keys or number keys to choose an avatar. Shift F10 opens its actions.";
+        key-pressed(event) => {
+            if (event.text == Key.F10 && event.modifiers.shift && root.active-index >= 0) {
+                root.context(root.cards[root.active-index].id);
+                return accept;
+            }
+            if (event.text == Key.LeftArrow) { root.choose(root.active-index - 1); return accept; }
+            if (event.text == Key.RightArrow) { root.choose(root.active-index + 1); return accept; }
+            if (event.text == Key.UpArrow) { root.choose(root.active-index - root.columns); return accept; }
+            if (event.text == Key.DownArrow) {
+                root.choose(root.active-index < 0 ? 0 : root.active-index + root.columns);
+                return accept;
+            }
+            if (event.text.is-float()) {
+                let digit = event.text.to-float();
+                let index = scroll.first-row * root.columns + (digit == 0 ? 9 : digit - 1);
+                if (index >= 0 && index < root.cards.length) { root.choose(index); return accept; }
+            }
+            return reject;
+        }
+
+        scroll := ScrollView {
+            mouse-drag-pan-enabled: false;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, 2 * root.grid-padding + root.rows * root.row-step - root.gap);
+            property <int> first-row: root.row-step > 0px ? max(0, floor(-self.content-y / root.row-step)) : 0;
+            property <int> row-count: root.row-step > 0px
+                ? max(0, min(root.rows - self.first-row, ceil(self.visible-height / root.row-step) + 1)) : 0;
+
+            // Fixed-height rows let the scroll position select a small window of delegates.
+            // Thumbnail decoding happens inside these delegates, as cards enter the viewport.
+            for row in scroll.row-count : Rectangle {
+                x: root.grid-padding;
+                y: root.grid-padding + (scroll.first-row + row) * root.row-step;
+                width: root.grid-width;
+                height: root.tile-height;
+                property <int> first: (scroll.first-row + row) * root.columns;
+
+                for column in min(root.columns, root.cards.length - (scroll.first-row + row) * root.columns) : GridCard {
+                    x: column * (root.tile-width + root.gap);
+                    y: 0;
+                    width: root.tile-width;
+                    height: root.tile-height;
+                    picture-height: root.picture-height;
+                    card: root.cards[parent.first + column];
+                    selected: self.card.id == root.selected-id;
+                    wearing: self.card.id == root.wearing-id;
+                    thumbnail(path, revision) => { return root.thumbnail(path, revision); }
+                    drag-data(id) => { return root.drag-data(id); }
+                    activate => { keys.focus(); root.select(self.card.id); }
+                    switch-last-look => { root.switch-last-look(self.card.id); }
+                    context => { keys.focus(); root.context(self.card.id); }
+                }
+            }
+        }
+    }
+
+    if root.cards.length == 0 : EmptyState {
+        x: root.grid-padding;
+        y: root.grid-padding;
+        width: parent.width - 2 * root.grid-padding;
+        height: 124px;
+        title: root.filtering ? "No matching avatars" : "No avatars here yet";
+        message: root.filtering ? "Try a different name." : root.empty-message;
+    }
+
+    Rectangle {
+        border-radius: 12px;
+        border-width: 1px;
+        border-color: keys.has-focus ? Theme.accent : transparent;
+    }
+}

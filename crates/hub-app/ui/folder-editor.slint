@@ -1,0 +1,264 @@
+import { Button, ComboBox, ScrollView, Spinner } from "std-widgets.slint";
+import { HubLineEdit } from "vr-keyboard.slint";
+import { PaneHeading, Theme } from "theme.slint";
+import { UiLevel } from "ui-level.slint";
+
+export enum EditorMode { closed, folder-menu, avatar-menu, folder-colour, avatar-colour, icon, rule, move, add }
+export enum FolderAction {
+    create, rename, colour, icon, rule, move, delete, add, remove, avatar-colour, flag,
+    save-name, save-colour, save-icon, save-rule, save-destination,
+}
+export struct PaletteColour { hex: string, fill: color }
+export struct RuleRow { kind: int, value: string }
+
+export component FolderButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> working;
+    in property <bool> enabled: true;
+    in property <string> a11y-label: root.label;
+    in property <bool> symbol;
+    callback clicked();
+    min-width: button.min-width;
+    min-height: button.min-height;
+    forward-focus: button;
+    button := Button {
+        text: root.working || root.symbol ? " " : root.label;
+        enabled: root.enabled;
+        accessible-label: root.a11y-label;
+        clicked => { root.clicked(); }
+    }
+    if root.symbol && !root.working : Text {
+        text: root.label;
+        font-family: "Segoe UI Symbol";
+        font-size: 20px;
+        color: Theme.text;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    if root.working : Spinner {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 30px;
+        height: 30px;
+        indeterminate: true;
+    }
+}
+
+export component FolderEditor inherits Rectangle {
+    in property <EditorMode> mode;
+    in property <bool> busy;
+    in property <string> name;
+    in property <string> folder-name;
+    in property <bool> can-remove;
+    in property <string> value;
+    // The avatar's housekeeping mark: "", "ignored" or "cleanup"; "?" while it is being read.
+    in property <string> flag: "?";
+    in property <string> delete-label;
+    in property <string> error;
+    in property <[PaletteColour]> colours;
+    in property <[string]> icons;
+    in property <[RuleRow]> rows;
+    in property <string> preview;
+    in property <[string]> destinations;
+    in property <[string]> destination-ids;
+    callback action(FolderAction, string);
+    callback edit-row(int, RuleRow);
+    callback add-row();
+    callback remove-row(int);
+    callback dismiss();
+
+    property <bool> colour-mode: root.mode == EditorMode.folder-colour || root.mode == EditorMode.avatar-colour;
+    property <bool> destination-mode: root.mode == EditorMode.move || root.mode == EditorMode.add;
+    property <string> saving-icon;
+    width: 520px;
+    height: content.min-height;
+    background: Theme.raised;
+    border-width: 1px;
+    border-radius: 12px;
+    border-color: #555268;
+    accessible-role: groupbox;
+    accessible-label: title.text;
+    forward-focus: focus;
+    public function focus-menu() { focus.focus(); }
+
+    focus := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && !root.busy) { root.dismiss(); return accept; }
+            return reject;
+        }
+
+        content := VerticalLayout {
+            padding: 16px;
+            spacing: 10px;
+
+            title := PaneHeading {
+                text: root.colour-mode ? "Tile colour" : root.mode == EditorMode.icon ? "Folder icon"
+                    : root.mode == EditorMode.rule ? "Folder rule" : root.mode == EditorMode.move ? "Move to folder"
+                    : root.mode == EditorMode.add ? "Add to folder" : root.name;
+            }
+            if root.mode == EditorMode.folder-menu : VerticalLayout {
+                spacing: 6px;
+                Button { text: "Rename"; enabled: !root.busy; clicked => { root.action(FolderAction.rename, ""); } }
+                Button { text: "Colour…"; enabled: !root.busy; clicked => { root.action(FolderAction.colour, ""); } }
+                Button { text: "Icon…"; enabled: !root.busy; clicked => { root.action(FolderAction.icon, ""); } }
+                Button { text: "Rule…"; enabled: !root.busy; clicked => { root.action(FolderAction.rule, ""); } }
+                Button { text: "Move to…"; enabled: !root.busy; clicked => { root.action(FolderAction.move, ""); } }
+                FolderButton { label: root.delete-label; working: root.busy; enabled: !root.busy; clicked => { root.action(FolderAction.delete, ""); } }
+            }
+            if root.mode == EditorMode.avatar-menu : VerticalLayout {
+                spacing: 6px;
+                Button { text: "Add to folder…"; enabled: !root.busy; clicked => { root.action(FolderAction.add, ""); } }
+                if root.can-remove : FolderButton {
+                    label: "Remove from " + root.folder-name;
+                    working: root.busy;
+                    enabled: !root.busy;
+                    clicked => { root.action(FolderAction.remove, ""); }
+                }
+                Button { text: "Tile colour…"; enabled: !root.busy; clicked => { root.action(FolderAction.avatar-colour, ""); } }
+                if UiLevel.level >= 1 && root.flag != "ignored" : Button {
+                    text: "Ignore (hide from Unplaced and Unsorted)";
+                    enabled: !root.busy && root.flag != "?";
+                    clicked => { root.action(FolderAction.flag, "ignored"); }
+                }
+                if UiLevel.level >= 1 && root.flag != "cleanup" : Button {
+                    text: "Mark for cleanup";
+                    enabled: !root.busy && root.flag != "?";
+                    clicked => { root.action(FolderAction.flag, "cleanup"); }
+                }
+                if UiLevel.level >= 1 && (root.flag == "ignored" || root.flag == "cleanup") : Button {
+                    text: root.flag == "ignored" ? "Stop ignoring" : "Unmark cleanup";
+                    enabled: !root.busy;
+                    clicked => { root.action(FolderAction.flag, ""); }
+                }
+            }
+            if root.colour-mode : VerticalLayout {
+                spacing: 8px;
+                for row in 3 : HorizontalLayout {
+                    spacing: 8px;
+                    for column in 5 : Rectangle {
+                        property <PaletteColour> swatch: root.colours[row * 5 + column];
+                        height: 36px;
+                        Button {
+                            accessible-label: "Colour " + parent.swatch.hex;
+                            enabled: !root.busy;
+                            clicked => { hex.text = parent.swatch.hex; }
+                        }
+                        Rectangle {
+                            x: 8px;
+                            y: 7px;
+                            width: parent.width - 16px;
+                            height: parent.height - 14px;
+                            border-radius: 4px;
+                            background: parent.swatch.fill;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 8px;
+                    hex := HubLineEdit {
+                        text: root.value;
+                        placeholder-text: "#RRGGBB";
+                        accessible-label: "Custom hex colour";
+                        enabled: !root.busy;
+                        accepted => { root.action(FolderAction.save-colour, self.text); }
+                    }
+                    FolderButton { label: "Save"; working: root.busy; enabled: !root.busy; clicked => { root.action(FolderAction.save-colour, hex.text); } }
+                    Button { text: "Default"; enabled: !root.busy; clicked => { root.action(FolderAction.save-colour, ""); } }
+                }
+            }
+            if root.mode == EditorMode.icon : VerticalLayout {
+                spacing: 8px;
+                for row in 4 : HorizontalLayout {
+                    spacing: 8px;
+                    for column in 6 : FolderButton {
+                        label: root.icons[row * 6 + column];
+                        symbol: true;
+                        height: 38px;
+                        a11y-label: "Folder icon " + self.label;
+                        working: root.busy && root.saving-icon == self.label;
+                        enabled: !root.busy;
+                        clicked => { root.saving-icon = self.label; root.action(FolderAction.save-icon, self.label); }
+                    }
+                }
+                FolderButton {
+                    label: "No icon";
+                    working: root.busy && root.saving-icon == "";
+                    enabled: !root.busy;
+                    clicked => { root.saving-icon = ""; root.action(FolderAction.save-icon, ""); }
+                }
+            }
+            if root.mode == EditorMode.rule : VerticalLayout {
+                spacing: 8px;
+                if root.rows.length > 0 : ScrollView {
+                    height: min(238px, entries.min-height);
+                    horizontal-scrollbar-policy: always-off;
+                    content-width: self.visible-width;
+                    content-height: max(self.visible-height, entries.min-height);
+
+                    entries := VerticalLayout {
+                        spacing: 6px;
+                        for row[index] in root.rows : HorizontalLayout {
+                            spacing: 8px;
+                            ComboBox {
+                                width: 184px;
+                                model: ["Name contains", "Name starts with", "Base equals", "Version equals",
+                                    "Outfit equals", "Colourway equals", "Project equals", "Worn in last N days",
+                                    "Never worn", "Has a look named"];
+                                accessible-label: "Condition kind";
+                                current-index: row.kind;
+                                enabled: !root.busy;
+                                selected => { root.edit-row(index, { kind: self.current-index, value: row.value }); }
+                            }
+                            HubLineEdit {
+                                text: row.value;
+                                accessible-label: "Condition value";
+                                placeholder-text: row.kind == 7 ? "Number of days" : "Value";
+                                enabled: row.kind != 8 && !root.busy;
+                                edited => { root.edit-row(index, { kind: row.kind, value: self.text }); }
+                            }
+                            Button {
+                                width: 36px;
+                                text: "×";
+                                accessible-label: "Remove condition";
+                                enabled: !root.busy;
+                                clicked => { root.remove-row(index); }
+                            }
+                        }
+                    }
+                }
+                Text { text: root.preview; color: Theme.text; font-size: 15px; wrap: word-wrap; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button { text: "+ condition"; enabled: !root.busy; clicked => { root.add-row(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    FolderButton { label: "Save rule"; working: root.busy; enabled: !root.busy; clicked => { root.action(FolderAction.save-rule, ""); } }
+                }
+            }
+            if root.destination-mode : VerticalLayout {
+                spacing: 8px;
+                if root.destinations.length == 0 : Text { text: "Create a folder first."; color: Theme.text; font-size: 15px; }
+                if root.destinations.length > 0 : HorizontalLayout {
+                    spacing: 8px;
+                    destination := ComboBox {
+                        model: root.destinations;
+                        current-index: 0;
+                        accessible-label: "Destination folder";
+                        enabled: !root.busy;
+                    }
+                    FolderButton {
+                        label: root.mode == EditorMode.move ? "Move" : "Add";
+                        working: root.busy;
+                        enabled: !root.busy && destination.current-index >= 0;
+                        clicked => { root.action(FolderAction.save-destination, root.destination-ids[destination.current-index]); }
+                    }
+                }
+            }
+            if root.error != "" : Text { text: root.error; color: Theme.danger; font-size: 15px; wrap: word-wrap; }
+            HorizontalLayout {
+                spacing: 8px;
+                Rectangle { horizontal-stretch: 1; }
+                Button { text: "Close"; enabled: !root.busy; clicked => { root.dismiss(); } }
+            }
+        }
+    }
+}

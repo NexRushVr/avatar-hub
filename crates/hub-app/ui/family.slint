@@ -1,0 +1,345 @@
+import { Button, ComboBox, ScrollView, Spinner } from "std-widgets.slint";
+import { HubLineEdit, HubTextEdit } from "vr-keyboard.slint";
+import { FolderButton } from "folder-editor.slint";
+import { EmptyState, PaneHeading, Theme } from "theme.slint";
+import { UiLevel } from "ui-level.slint";
+
+export enum CatalogPane { avatars, family, unplaced, stats }
+export struct FamilyTreeRow { avatar-id: string, title: string, version: string, date: string, detail: string, depth: int }
+export struct FamilyEditorRow { key: string, label: string, value: string, edited: bool }
+export struct FamilyChoice { id: string, title: string }
+
+component Caption inherits Text {
+    color: Theme.dim;
+    font-size: 15px;
+    overflow: elide;
+}
+
+export component FamilyTreePane inherits Rectangle {
+    in property <[FamilyTreeRow]> rows;
+    in property <string> selected-avatar;
+    in property <bool> loading;
+    callback select(string);
+
+    ScrollView {
+        horizontal-scrollbar-policy: always-off;
+        content-width: self.visible-width;
+        content-height: max(self.visible-height, tree.min-height);
+        tree := VerticalLayout {
+            padding: 16px;
+            spacing: 5px;
+            alignment: start;
+
+            if root.loading && root.rows.length == 0 : Spinner {
+                indeterminate: true;
+                width: 32px;
+                height: 32px;
+            }
+            if !root.loading && root.rows.length == 0 : EmptyState {
+                title: "Family unavailable";
+            }
+
+            for row in root.rows : HorizontalLayout {
+                spacing: 8px;
+                for level in min(8, row.depth) : Rectangle {
+                    width: 13px;
+                    Rectangle {
+                        x: 6px;
+                        width: 1px;
+                        height: parent.height + 5px;
+                        background: Theme.line;
+                    }
+                }
+                if row.version == "" : Rectangle {
+                    height: 51px;
+                    horizontal-stretch: 1;
+                    border-width: 1px;
+                    border-radius: 9px;
+                    border-color: row.avatar-id == root.selected-avatar ? Theme.accent : #383345;
+                    background: row.avatar-id == root.selected-avatar ? #302537 : Theme.raised;
+
+                    HorizontalLayout {
+                        padding-left: 11px;
+                        padding-right: 9px;
+                        spacing: 9px;
+                        VerticalLayout {
+                            alignment: center;
+                            horizontal-stretch: 1;
+                            spacing: 1px;
+                            Text { text: row.title; color: Theme.text; font-size: 16px; font-weight: 700; overflow: elide; }
+                            Caption { text: row.detail; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            Button {
+                                height: 29px;
+                                text: row.avatar-id == root.selected-avatar ? "Selected" : "Select";
+                                enabled: row.avatar-id != root.selected-avatar;
+                                accessible-label: "Select " + row.title;
+                                clicked => { root.select(row.avatar-id); }
+                            }
+                        }
+                    }
+                }
+                if row.version != "" : HorizontalLayout {
+                    height: row.detail == "" ? 34px : 45px;
+                    padding-left: 4px;
+                    padding-right: 9px;
+                    spacing: 10px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        spacing: 0px;
+                        Text { text: row.title; color: Theme.text; font-size: 15px; font-weight: 650; overflow: elide; }
+                        if row.detail != "" : Caption { text: row.detail; }
+                    }
+                    Caption { text: row.date; vertical-alignment: center; horizontal-stretch: 0; }
+                }
+            }
+        }
+    }
+}
+
+export struct ListRow { id: string, title: string, detail: string }
+
+// One pane, three lists: Unplaced (no family yet), Ignored, and Marked for cleanup.
+// view: 0 unplaced, 1 ignored, 2 cleanup. sort: 0 name, 1 most used, 2 least used.
+export component UnplacedPane inherits Rectangle {
+    in property <[ListRow]> rows;
+    in property <int> view;
+    in property <int> sort;
+    in property <[int]> counts: [0, 0, 0];
+    in property <bool> busy;
+    callback choose(string);
+    callback flag(string, string);
+    callback change(int, int);
+
+    VerticalLayout {
+        HorizontalLayout {
+            padding-left: 16px;
+            padding-right: 16px;
+            padding-top: 10px;
+            spacing: 6px;
+            Button { text: "Unplaced (" + root.counts[0] + ")"; checkable: true; checked: root.view == 0; clicked => { root.change(0, root.sort); } }
+            Button { text: "Ignored (" + root.counts[1] + ")"; checkable: true; checked: root.view == 1; clicked => { root.change(1, root.sort); } }
+            Button { text: "Cleanup (" + root.counts[2] + ")"; checkable: true; checked: root.view == 2; clicked => { root.change(2, root.sort); } }
+            Rectangle { horizontal-stretch: 1; }
+            ComboBox {
+                width: 150px;
+                model: ["Name", "Most used", "Least used"];
+                current-index: root.sort;
+                accessible-label: "Sort the list";
+                selected => { root.change(root.view, self.current-index); }
+            }
+        }
+        ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, list.min-height);
+            list := VerticalLayout {
+                padding: 16px;
+                spacing: 6px;
+                alignment: start;
+                if root.rows.length == 0 : EmptyState {
+                    title: root.view == 0 ? "No unplaced avatars" : root.view == 1 ? "Nothing ignored" : "Nothing marked for cleanup";
+                    message: root.view == 0 ? "" : "Use the buttons in Unplaced to move avatars here. Restore puts them back.";
+                }
+                for row in root.rows : Rectangle {
+                    height: 46px;
+                    border-radius: 8px;
+                    background: Theme.raised;
+                    HorizontalLayout {
+                        padding-left: 10px;
+                        padding-right: 8px;
+                        spacing: 8px;
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            alignment: center;
+                            Text {
+                                text: row.title;
+                                color: Theme.text;
+                                font-size: 15px;
+                                overflow: elide;
+                            }
+                            Text {
+                                text: row.detail;
+                                color: Theme.dim;
+                                font-size: 12px;
+                                overflow: elide;
+                            }
+                        }
+                        if UiLevel.level >= 2 && root.view == 0 : VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Edit family";
+                                accessible-label: "Edit family for " + row.title;
+                                enabled: !root.busy;
+                                clicked => { root.choose(row.id); }
+                            }
+                        }
+                        if root.view != 0 : VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Restore";
+                                accessible-label: "Restore " + row.title + " to Unplaced";
+                                enabled: !root.busy;
+                                clicked => { root.flag(row.id, ""); }
+                            }
+                        }
+                        if root.view != 1 : VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Ignore";
+                                accessible-label: "Ignore " + row.title;
+                                enabled: !root.busy;
+                                clicked => { root.flag(row.id, "ignored"); }
+                            }
+                        }
+                        if root.view != 2 : VerticalLayout {
+                            alignment: center;
+                            Button {
+                                text: "Mark for cleanup";
+                                accessible-label: "Mark " + row.title + " for cleanup";
+                                enabled: !root.busy;
+                                clicked => { root.flag(row.id, "cleanup"); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+export component FamilyEditor inherits Rectangle {
+    in property <string> avatar-name;
+    in property <[FamilyEditorRow]> fields;
+    in property <[FamilyChoice]> parents;
+    in property <[FamilyChoice]> relations;
+    in property <[string]> parent-labels;
+    in property <[string]> relation-labels;
+    in property <bool> busy;
+    in property <int> edit-index: -1;
+    pure callback choice-index(bool, string) -> int;
+    callback save(int, string);
+    callback close();
+
+    width: 566px;
+    background: Theme.raised;
+    border-color: #555268;
+    border-width: 1px;
+    border-radius: 14px;
+
+    focus := FocusScope {
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape && !root.busy) { root.close(); return accept; }
+            return reject;
+        }
+        VerticalLayout {
+            padding: 15px;
+            spacing: 8px;
+            PaneHeading { text: "Edit family"; }
+            Caption { text: root.avatar-name; }
+            ScrollView {
+                vertical-stretch: 1;
+                mouse-drag-pan-enabled: false;
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: max(self.visible-height, table.min-height);
+
+                table := VerticalLayout {
+                    padding-right: 4px;
+                    spacing: 8px;
+                    alignment: start;
+                    for row[i] in root.fields : HorizontalLayout {
+                        spacing: 8px;
+                        height: row.key == "notes" ? 77px : 38px;
+                        HorizontalLayout {
+                            spacing: 5px;
+                            width: 111px;
+                            Caption {
+                                text: row.label;
+                                vertical-alignment: center;
+                                horizontal-stretch: 1;
+                            }
+                            if row.edited : Text {
+                                text: "●";
+                                color: Theme.accent;
+                                font-size: 13px;
+                                horizontal-stretch: 0;
+                                vertical-alignment: center;
+                                accessible-role: text;
+                                accessible-label: row.label + " edited";
+                            }
+                        }
+                        if row.key == "parent_id" || row.key == "relation" : HorizontalLayout {
+                            spacing: 8px;
+                            property <bool> parent-choice: row.key == "parent_id";
+                            box := ComboBox {
+                                horizontal-stretch: 1;
+                                model: parent.parent-choice ? root.parent-labels : root.relation-labels;
+                                current-index: root.choice-index(parent.parent-choice, row.value);
+                                accessible-label: row.label;
+                                enabled: !root.busy;
+                            }
+                            FolderButton {
+                                label: "Save";
+                                a11y-label: "Save " + row.label;
+                                working: root.edit-index == i;
+                                enabled: !root.busy;
+                                clicked => {
+                                    let choices = parent.parent-choice ? root.parents : root.relations;
+                                    if (box.current-index >= 0 && box.current-index < choices.length) {
+                                        root.save(i, choices[box.current-index].id);
+                                    }
+                                }
+                            }
+                        }
+                        if row.key != "parent_id" && row.key != "relation" && row.key != "notes" : HorizontalLayout {
+                            spacing: 8px;
+                            field := HubLineEdit {
+                                horizontal-stretch: 1;
+                                text: row.value;
+                                accessible-label: row.label;
+                                enabled: !root.busy;
+                                accepted => { root.save(i, self.text); }
+                            }
+                            FolderButton {
+                                label: "Save";
+                                a11y-label: "Save " + row.label;
+                                working: root.edit-index == i;
+                                enabled: !root.busy;
+                                clicked => { root.save(i, field.text); }
+                            }
+                        }
+                        if row.key == "notes" : HorizontalLayout {
+                            spacing: 8px;
+                            notes := HubTextEdit {
+                                horizontal-stretch: 1;
+                                text: row.value;
+                                accessible-label: "Notes";
+                                enabled: !root.busy;
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                FolderButton {
+                                    label: "Save";
+                                    a11y-label: "Save Notes";
+                                    working: root.edit-index == i;
+                                    enabled: !root.busy;
+                                    clicked => { root.save(i, notes.text); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            HorizontalLayout {
+                alignment: end;
+                Button { text: "Close"; enabled: !root.busy; clicked => { root.close(); } }
+            }
+        }
+    }
+}

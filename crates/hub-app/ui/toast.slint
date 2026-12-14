@@ -1,0 +1,40 @@
+import { Theme } from "theme.slint";
+
+export enum ToastKind { info, ok, warn, error }
+
+export component Toast inherits Rectangle {
+    in-out property <string> message;
+    in-out property <ToastKind> kind;
+    visible: root.message != "";
+    preferred-width: caption.preferred-width + 32px;
+    height: 42px;
+    background: root.kind == ToastKind.ok ? #1d302b : root.kind == ToastKind.warn ? #352d20
+        : root.kind == ToastKind.error ? #38252d : #35293e;
+    border-radius: 12px;
+    border-width: 1px;
+    border-color: caption.color;
+    accessible-role: text;
+    accessible-label: root.message;
+
+    public function show(message: string, kind: ToastKind) {
+        root.message = message;
+        root.kind = kind;
+        clock.restart();
+    }
+
+    caption := Text {
+        text: root.message;
+        color: root.kind == ToastKind.ok ? Theme.ok : root.kind == ToastKind.warn ? #ffda93
+            : root.kind == ToastKind.error ? Theme.danger : Theme.text;
+        font-size: 15px;
+        vertical-alignment: center;
+        horizontal-alignment: center;
+        overflow: elide;
+    }
+
+    clock := Timer {
+        interval: 4s;
+        running: false;
+        triggered => { root.message = ""; self.stop(); }
+    }
+}

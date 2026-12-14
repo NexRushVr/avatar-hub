@@ -1,0 +1,23 @@
+import { LineEdit, TextEdit } from "std-widgets.slint";
+
+export global VrMode {
+    in property <bool> on;
+}
+
+export global VrKeyboard {
+    // Rust bumps this after the keyboard closes so the next tap can focus the field again.
+    in property <int> generation;
+    callback open(text: string, multiline: bool);
+}
+
+export component HubLineEdit inherits LineEdit {
+    changed has-focus => { if (self.has-focus && VrMode.on) { VrKeyboard.open(self.text, false); } }
+    property <int> seen: VrKeyboard.generation;
+    changed seen => { if (self.has-focus) { self.clear-focus(); } }
+}
+
+export component HubTextEdit inherits TextEdit {
+    changed has-focus => { if (self.has-focus && VrMode.on) { VrKeyboard.open(self.text, true); } }
+    property <int> seen: VrKeyboard.generation;
+    changed seen => { if (self.has-focus) { self.clear-focus(); } }
+}

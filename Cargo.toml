@@ -1,0 +1,44 @@
+[workspace]
+resolver = "2"
+members = ["crates/hub-core", "crates/hub-logger", "crates/hub-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[workspace.dependencies]
+rusqlite = { version = "0.32", features = ["bundled", "backup"] }
+chrono = "0.4"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+libloading = "0.8"
+regex = "1"
+flate2 = "1"
+sha2 = "0.10"
+hex = "0.4"
+notify = "6"
+ureq = "2"
+thiserror = "1"
+clap = { version = "4", features = ["derive"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["fmt"] }
+tracing-appender = "0.2"
+tray-icon = "0.19"
+winit = "0.30"
+tempfile = "3"
+slint = { version = "1.19", default-features = false }
+slint-build = "1.19"
+rosc = "0.11"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+hound = "3.5"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+cpal = "0.18"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Direct3D", "Win32_Graphics_Direct3D11", "Win32_Graphics_Dxgi", "Win32_Graphics_Dxgi_Common"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security", "Win32_Security_Cryptography", "Win32_System_Memory", "Win32_System_DataExchange", "Win32_System_Com", "Win32_Storage_FileSystem", "Win32_UI_Shell", "Win32_UI_Input_KeyboardAndMouse"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
+

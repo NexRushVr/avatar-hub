@@ -1,0 +1,181 @@
+import { Button, ComboBox, LineEdit, ScrollView } from "std-widgets.slint";
+import { FolderButton } from "folder-editor.slint";
+import { PaneHeading, Theme } from "theme.slint";
+import { VrMode } from "vr-keyboard.slint";
+
+export enum AccountWork { idle, checking, password, code, saving, refreshing, signing-out }
+
+export global Account {
+    in-out property <bool> open;
+    in-out property <bool> public-open;
+    in-out property <string> username;
+    in-out property <string> password;
+    in-out property <string> code;
+    in property <[string]> methods;
+    in property <bool> signed-in;
+    in property <bool> unchecked;
+    in property <string> sync-warning;
+    in property <string> sync-user;
+    in property <string> display-name;
+    in property <string> last-refreshed: "Last refreshed: Never";
+    in property <AccountWork> work;
+    in property <bool> confirming-sign-out;
+    in property <string> message;
+    in property <string> public-message;
+    in property <[string]> public-names;
+
+    callback sign-in();
+    callback verify(int);
+    callback dismiss();
+    callback refresh();
+    callback confirm-sync();
+    callback sign-out();
+}
+
+component AccountText inherits Text {
+    color: Theme.text;
+    font-size: 15px;
+    wrap: word-wrap;
+}
+
+export component AccountPanel inherits Rectangle {
+    width: 458px;
+    height: form.min-height;
+    background: Theme.raised;
+    border-color: #555268;
+    border-width: 1px;
+    border-radius: 14px;
+    property <bool> idle: Account.work == AccountWork.idle;
+    property <bool> can-close: Account.work != AccountWork.saving && Account.work != AccountWork.signing-out;
+
+    forward-focus: keys;
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape && root.can-close) { Account.dismiss(); return accept; }
+            return reject;
+        }
+        form := VerticalLayout {
+            padding: 20px;
+            spacing: 9px;
+            if VrMode.on : AccountText { text: "Sign in on the desktop."; }
+            if !VrMode.on : PaneHeading { text: "VRChat account"; }
+            if !VrMode.on && Account.work == AccountWork.checking : AccountText { text: "Checking your saved sign-in…"; }
+            if !VrMode.on && Account.unchecked && root.idle : VerticalLayout {
+                spacing: 9px;
+                AccountText { text: "Couldn't check your saved sign-in"; }
+                FolderButton { label: "Try again"; clicked => { Account.refresh(); } }
+            }
+            if !VrMode.on && Account.signed-in : VerticalLayout {
+                spacing: 9px;
+                AccountText { text: Account.display-name; font-weight: 700; }
+                if Account.sync-warning != "" : AccountText { text: Account.sync-warning; }
+                if Account.sync-warning != "" : FolderButton {
+                    label: "Add this account’s avatars to this library";
+                    enabled: root.idle;
+                    clicked => { Account.confirm-sync(); }
+                }
+                if Account.sync-warning == "" : AccountText { text: Account.last-refreshed; color: Theme.dim; }
+                if Account.sync-warning == "" : FolderButton {
+                    label: "Refresh from VRChat";
+                    working: Account.work == AccountWork.refreshing;
+                    enabled: root.idle;
+                    clicked => { Account.refresh(); }
+                }
+            }
+            if !VrMode.on && (Account.signed-in || Account.unchecked || Account.work == AccountWork.checking || Account.work == AccountWork.saving) : FolderButton {
+                label: Account.signed-in
+                    ? (Account.confirming-sign-out ? "Click again to sign out" : "Sign out")
+                    : (Account.confirming-sign-out ? "Click again to forget" : "Forget saved sign-in");
+                clicked => { Account.sign-out(); }
+            }
+            if !VrMode.on && !Account.signed-in && !Account.unchecked && Account.work != AccountWork.checking && Account.methods.length == 0 : VerticalLayout {
+                spacing: 7px;
+                AccountText { text: "Username or email"; }
+                LineEdit {
+                    text <=> Account.username;
+                    accessible-label: "Username or email";
+                    enabled: root.idle;
+                    init => { self.focus(); }
+                }
+                AccountText { text: "Password"; }
+                LineEdit {
+                    text <=> Account.password;
+                    accessible-label: "Password";
+                    input-type: password;
+                    enabled: root.idle;
+                    accepted => { Account.sign-in(); }
+                }
+                FolderButton {
+                    label: "Sign in";
+                    working: Account.work == AccountWork.password || Account.work == AccountWork.saving;
+                    enabled: root.idle && Account.username != "" && Account.password != "";
+                    clicked => { Account.sign-in(); }
+                }
+            }
+            if !VrMode.on && !Account.signed-in && Account.methods.length > 0 : VerticalLayout {
+                spacing: 7px;
+                AccountText { text: "Two-factor authentication"; }
+                method := ComboBox {
+                    model: Account.methods;
+                    accessible-label: "Two-factor method";
+                    enabled: root.idle;
+                    selected => { Account.code = ""; }
+                }
+                LineEdit {
+                    text <=> Account.code;
+                    placeholder-text: method.current-value;
+                    accessible-label: method.current-value;
+                    enabled: root.idle;
+                    init => { self.focus(); }
+                    accepted => { Account.verify(method.current-index); }
+                }
+                FolderButton {
+                    label: "Verify code";
+                    working: Account.work == AccountWork.code || Account.work == AccountWork.saving;
+                    enabled: root.idle && Account.code != "";
+                    clicked => { Account.verify(method.current-index); }
+                }
+            }
+            if !VrMode.on && Account.message != "" : AccountText { text: Account.message; color: Theme.danger; }
+            if !VrMode.on : Button {
+                text: Account.signed-in || Account.unchecked || Account.work == AccountWork.checking ? "Close" : "Cancel";
+                enabled: root.can-close;
+                clicked => { Account.dismiss(); }
+            }
+        }
+    }
+}
+
+export component PublicAvatarPanel inherits Rectangle {
+    width: 458px;
+    height: panel.min-height;
+    background: Theme.raised;
+    border-color: #93734a;
+    border-width: 1px;
+    border-radius: 14px;
+    forward-focus: keys;
+
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { Account.public-open = false; return accept; }
+            return reject;
+        }
+        panel := VerticalLayout {
+            padding: 20px;
+            spacing: 10px;
+            PaneHeading { text: "Public avatars"; }
+            AccountText { text: Account.public-message; }
+            ScrollView {
+                height: min(260px, names.min-height);
+                horizontal-scrollbar-policy: always-off;
+                content-width: self.visible-width;
+                content-height: names.min-height;
+                names := VerticalLayout {
+                    spacing: 6px;
+                    for name in Account.public-names : AccountText { text: name; }
+                }
+            }
+            Button { text: "Close"; clicked => { Account.public-open = false; } }
+        }
+    }
+}

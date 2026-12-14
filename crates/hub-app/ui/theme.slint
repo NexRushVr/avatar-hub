@@ -1,0 +1,83 @@
+export global Theme {
+    out property <color> background: #121218;
+    out property <color> pane: #1a1a23;
+    out property <color> raised: #20202b;
+    out property <color> line: #2c2c3a;
+    out property <color> text: #f2f0f7;
+    out property <color> dim: #a9a6b8;
+    out property <color> accent: #ff7ab6;
+    out property <color> ok: #5fd39a;
+    out property <color> danger: #ffa4ad;
+}
+
+export component PaneHeading inherits Text {
+    color: Theme.text;
+    font-size: 19px;
+    font-weight: 700;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+export component StatusPill inherits Rectangle {
+    in property <string> label;
+    in property <color> ink: Theme.text;
+    in property <color> fill: Theme.raised;
+    in property <bool> dot;
+    preferred-width: caption.preferred-width + (root.dot ? 38px : 24px);
+    horizontal-stretch: 0;
+    height: 34px;
+    background: root.fill;
+    border-radius: 17px;
+
+    if root.dot : Rectangle {
+        x: 12px;
+        y: (parent.height - self.height) / 2;
+        width: 7px;
+        height: 7px;
+        border-radius: 4px;
+        background: root.ink;
+    }
+
+    caption := Text {
+        x: root.dot ? 26px : 12px;
+        width: parent.width - self.x - 12px;
+        height: 100%;
+        text: root.label;
+        color: root.ink;
+        font-size: 14px;
+        vertical-alignment: center;
+        overflow: elide;
+    }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <string> title;
+    in property <string> message;
+    background: Theme.raised;
+    border-color: Theme.line;
+    border-width: 1px;
+    border-radius: 14px;
+    min-height: content.min-height + 32px;
+
+    content := VerticalLayout {
+        padding: 16px;
+        spacing: 7px;
+        alignment: center;
+
+        Text {
+            text: root.title;
+            color: Theme.text;
+            font-size: 17px;
+            font-weight: 650;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+        if root.message != "" : Text {
+            text: root.message;
+            color: Theme.dim;
+            font-size: 15px;
+            horizontal-alignment: center;
+            wrap: word-wrap;
+        }
+    }
+}

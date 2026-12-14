@@ -1,0 +1,287 @@
+import { Button, ScrollView } from "std-widgets.slint";
+import { EmptyState, PaneHeading, Theme } from "theme.slint";
+
+export enum StatsPeriod { week, month, all-time }
+export struct StatsRow { avatar-id: string, name: string, detail: string, share: float }
+export struct StatsWorld { name: string, time: string, avatars: [StatsRow] }
+export struct TimelineStint { avatar-id: string, name: string, world: string, offset: float, span: float, range: string, duration: string, estimated: bool, tint: color }
+export struct TimelineGap { offset: float, span: float, range: string, recovered: bool }
+
+component Caption inherits Text {
+    color: Theme.dim;
+    font-size: 14px;
+    vertical-alignment: center;
+    overflow: elide;
+}
+
+component AvatarRow inherits Rectangle {
+    in property <StatsRow> entry;
+    in property <bool> bar;
+    in property <color> swatch: transparent;
+    callback select(string);
+    height: root.bar ? 39px : 35px;
+    border-radius: 6px;
+    border-width: focus.has-focus ? 1px : 0px;
+    border-color: Theme.accent;
+    background: pointer.has-hover && root.entry.avatar-id != "" ? #302637 : Theme.raised;
+    accessible-role: button;
+    accessible-label: root.entry.name;
+    accessible-description: root.entry.detail;
+    accessible-enabled: root.entry.avatar-id != "";
+    accessible-action-default => { if (root.entry.avatar-id != "") { root.select(root.entry.avatar-id); } }
+
+    if root.bar : Rectangle {
+        x: 0;
+        width: parent.width * root.entry.share;
+        height: parent.height;
+        background: #663451;
+        border-radius: 6px;
+    }
+    HorizontalLayout {
+        padding-left: 10px;
+        padding-right: 10px;
+        spacing: 8px;
+        if root.swatch != transparent : VerticalLayout {
+            alignment: center;
+            Rectangle { width: 9px; height: 9px; border-radius: 4px; background: root.swatch; }
+        }
+        Text {
+            text: root.entry.name;
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: root.bar ? 650 : 500;
+            vertical-alignment: center;
+            overflow: elide;
+            horizontal-stretch: 1;
+        }
+        Caption { text: root.entry.detail; color: root.bar ? Theme.text : Theme.dim; horizontal-stretch: 0; }
+    }
+    focus := FocusScope {
+        enabled: root.entry.avatar-id != "";
+        key-pressed(event) => {
+            if (event.text == Key.Return || event.text == " ") { root.select(root.entry.avatar-id); return accept; }
+            return reject;
+        }
+    }
+    pointer := TouchArea {
+        enabled: root.entry.avatar-id != "";
+        mouse-cursor: MouseCursor.pointer;
+        clicked => { focus.focus(); root.select(root.entry.avatar-id); }
+    }
+}
+
+component HatchedGap inherits Rectangle {
+    clip: true;
+    background: #302638;
+    for stripe in ceil(self.width / 8px) + 2 : Path {
+        x: stripe * 8px - 8px;
+        width: 16px;
+        height: parent.height;
+        viewbox-width: 16;
+        viewbox-height: 18;
+        commands: "M 0 18 L 16 0";
+        stroke: #c7a2c5;
+        stroke-width: 1px;
+    }
+}
+
+component EstimatedMark inherits Rectangle {
+    width: 3px;
+    background: #302638;
+    for dot in floor(self.height / 5px) : Rectangle {
+        y: 2px + dot * 5px;
+        width: parent.width;
+        height: 2px;
+        background: Theme.text;
+    }
+}
+
+export component StatsPane inherits Rectangle {
+    in property <StatsPeriod> period;
+    in property <bool> timeline;
+    in property <bool> busy;
+    in property <string> error;
+    in property <[StatsRow]> top;
+    in property <[StatsRow]> never;
+    in property <[StatsRow]> stale;
+    in property <[StatsWorld]> worlds;
+    in property <[TimelineStint]> stints;
+    in property <[TimelineGap]> gaps;
+    in property <[string]> ticks;
+    in property <string> date;
+    in property <bool> today;
+    in property <string> summary;
+    callback choose-period(StatsPeriod);
+    callback move-day(bool);
+    callback select(string);
+    property <bool> never-open;
+    property <bool> stale-open;
+
+    VerticalLayout {
+        padding: 16px;
+        spacing: 12px;
+        if !root.timeline : HorizontalLayout {
+            spacing: 6px;
+            Button { text: "Week"; checkable: true; checked: root.period == StatsPeriod.week; clicked => { root.choose-period(StatsPeriod.week); } }
+            Button { text: "Month"; checkable: true; checked: root.period == StatsPeriod.month; clicked => { root.choose-period(StatsPeriod.month); } }
+            Button { text: "All time"; checkable: true; checked: root.period == StatsPeriod.all-time; clicked => { root.choose-period(StatsPeriod.all-time); } }
+            Rectangle { horizontal-stretch: 1; }
+        }
+        if root.timeline : HorizontalLayout {
+            spacing: 8px;
+            Button { text: "‹ Prev day"; clicked => { root.move-day(false); } }
+            PaneHeading { text: root.date; horizontal-alignment: center; horizontal-stretch: 1; }
+            Button { text: "Next day ›"; enabled: !root.today; clicked => { root.move-day(true); } }
+        }
+        if root.busy || root.error != "" : EmptyState {
+            title: root.busy ? "Loading wear history…" : "Could not load wear history";
+            message: root.error;
+        }
+        if !root.busy && root.error == "" && !root.timeline : ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            mouse-drag-pan-enabled: false;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, overview.min-height);
+            overview := VerticalLayout {
+                spacing: 9px;
+                PaneHeading { text: "Top avatars"; }
+                Caption { text: root.period == StatsPeriod.all-time ? "Logged wear with VRCX imports included" : "Wear recorded by avatar-hub"; }
+                if root.top.length == 0 : EmptyState { title: "No avatar wear in this period"; }
+                for row in root.top : AvatarRow { entry: row; bar: true; select(id) => { root.select(id); } }
+                HorizontalLayout {
+                    padding-top: 5px;
+                    spacing: 8px;
+                    Button {
+                        text: "Never worn (" + root.never.length + ") " + (root.never-open ? "▾" : "▸");
+                        clicked => { root.never-open = !root.never-open; }
+                    }
+                    Button {
+                        text: "Not worn in 90 days (" + root.stale.length + ") " + (root.stale-open ? "▾" : "▸");
+                        clicked => { root.stale-open = !root.stale-open; }
+                    }
+                }
+                if root.never-open : VerticalLayout {
+                    spacing: 4px;
+                    PaneHeading { text: "Never worn"; }
+                    if root.never.length == 0 : Caption { text: "Every owned avatar has wear history."; }
+                    for row in root.never : AvatarRow { entry: row; select(id) => { root.select(id); } }
+                }
+                if root.stale-open : VerticalLayout {
+                    spacing: 4px;
+                    PaneHeading { text: "Not worn in 90 days"; }
+                    if root.stale.length == 0 : Caption { text: "No avatars with an earlier last-worn date."; }
+                    for row in root.stale : AvatarRow { entry: row; select(id) => { root.select(id); } }
+                }
+                VerticalLayout {
+                    padding-top: 5px;
+                    spacing: 7px;
+                    PaneHeading { text: "Worn by world"; }
+                    if root.worlds.length == 0 : Caption { text: "No worlds recorded in this period."; }
+                    for world in root.worlds : Rectangle {
+                        background: Theme.raised;
+                        border-radius: 8px;
+                        min-height: world-content.min-height;
+                        world-content := VerticalLayout {
+                            padding: 8px;
+                            spacing: 2px;
+                            HorizontalLayout {
+                                padding-left: 10px;
+                                padding-right: 10px;
+                                min-height: 27px;
+                                spacing: 8px;
+                                PaneHeading { text: world.name; font-size: 16px; horizontal-stretch: 1; }
+                                Caption { text: world.time; }
+                            }
+                            for row in world.avatars : AvatarRow { entry: row; select(id) => { root.select(id); } }
+                        }
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+        if !root.busy && root.error == "" && root.timeline : ScrollView {
+            vertical-stretch: 1;
+            horizontal-scrollbar-policy: always-off;
+            mouse-drag-pan-enabled: false;
+            content-width: self.visible-width;
+            content-height: max(self.visible-height, day-content.min-height);
+            day-content := VerticalLayout {
+                spacing: 10px;
+                Caption { text: root.summary; }
+                Rectangle {
+                    height: 106px;
+                    border-radius: 8px;
+                    background: Theme.raised;
+                    Rectangle {
+                        x: 13px;
+                        y: 13px;
+                        width: parent.width - 26px;
+                        height: 80px;
+                        for tick[index] in root.ticks : Rectangle {
+                            x: (parent.width - 1px) * index / 4;
+                            width: 1px;
+                            height: 57px;
+                            background: #4c475b;
+                            Caption {
+                                x: index == 0 ? 0px : index == 4 ? -self.width : -self.width / 2;
+                                y: 60px;
+                                text: tick;
+                            }
+                        }
+                        for stint in root.stints : Rectangle {
+                            x: min(parent.width - 2px, parent.width * stint.offset);
+                            y: 3px;
+                            width: max(2px, parent.width * stint.span);
+                            height: 26px;
+                            background: stint.tint;
+                            border-radius: 2px;
+                            if stint.estimated : EstimatedMark {
+                                x: parent.width - 3px;
+                                height: parent.height;
+                            }
+                            TouchArea {
+                                enabled: stint.avatar-id != "";
+                                mouse-cursor: MouseCursor.pointer;
+                                clicked => { root.select(stint.avatar-id); }
+                            }
+                        }
+                        for gap in root.gaps : HatchedGap {
+                            x: min(parent.width - 3px, parent.width * gap.offset);
+                            y: 35px;
+                            width: max(3px, parent.width * gap.span);
+                            height: 18px;
+                        }
+                    }
+                }
+                HorizontalLayout {
+                    spacing: 7px;
+                    HatchedGap { width: 19px; height: 17px; }
+                    Caption { text: "Logger gap"; }
+                    Rectangle { width: 9px; }
+                    EstimatedMark { height: 17px; }
+                    Caption { text: "Estimated end"; }
+                    Rectangle { horizontal-stretch: 1; }
+                }
+                if root.stints.length == 0 : EmptyState { title: "No avatar stints on this day"; }
+                for stint in root.stints : VerticalLayout {
+                    spacing: 2px;
+                    AvatarRow {
+                        entry: { avatar-id: stint.avatar-id, name: stint.name + (stint.avatar-id == "" ? " (unmatched)" : ""), detail: stint.duration, share: 0 };
+                        swatch: stint.tint;
+                        select(id) => { root.select(id); }
+                    }
+                    Caption { text: stint.range + (stint.estimated ? " · Estimated end" : "") + (stint.world == "" ? "" : " · " + stint.world); }
+                }
+                if root.gaps.length > 0 : VerticalLayout {
+                    spacing: 4px;
+                    PaneHeading { text: "Logger gaps"; }
+                    for gap in root.gaps : Caption {
+                        text: gap.range + (gap.recovered ? " · Recovered from game logs" : " · Wear could not be recovered");
+                    }
+                }
+                Rectangle { vertical-stretch: 1; }
+            }
+        }
+    }
+}

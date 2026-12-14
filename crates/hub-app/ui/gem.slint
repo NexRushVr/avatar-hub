@@ -1,0 +1,192 @@
+import { Spinner } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export struct FolderTile { id: string, name: string, icon: string, count: string, fill: color, ink: color, editable: bool }
+export struct GemShape { path: string, label-x: float, label-y: float, label-width: float }
+
+export component GemPane inherits Rectangle {
+    in property <[FolderTile]> tiles;
+    in property <int> selected;
+    in property <bool> busy;
+    in property <bool> dimmed;
+    in property <bool> accepts-drop: true;
+    in property <bool> activate-on-arrow: true;
+    in property <string> busy-id;
+    in property <string> pane-label: "Folder tiles";
+    pure callback shapes(int, float, float) -> [GemShape];
+    pure callback hit(int, float, float, float, float) -> int;
+    pure callback drag-avatar-id(data-transfer) -> string;
+    callback drill(int);
+    callback drop(string, string);
+    callback context(string);
+
+    property <[GemShape]> geometry: root.shapes(root.tiles.length, root.width / 1px, root.height / 1px);
+    property <int> hovered: pointer.has-hover ? root.index-at(pointer.mouse-x, pointer.mouse-y) : -1;
+    property <int> drag-hovered: -1;
+    property <int> keyboard-index;
+    property <int> focused-index: root.activate-on-arrow ? root.selected : root.keyboard-index;
+    border-color: keys.has-focus ? Theme.accent : transparent;
+    border-width: 1px;
+    border-radius: 10px;
+
+    pure function index-at(x: length, y: length) -> int {
+        return root.hit(root.tiles.length, root.width / 1px, root.height / 1px, x / 1px, y / 1px);
+    }
+
+    for shape[index] in root.geometry : Rectangle {
+        width: parent.width;
+        height: parent.height;
+        property <FolderTile> tile: root.tiles[index];
+        property <bool> chosen: index == root.selected || (keys.has-focus && index == root.focused-index);
+        property <bool> drop-highlighted: target.has-drag && index == root.drag-hovered;
+        property <bool> highlighted: drop-highlighted || index == root.hovered;
+        accessible-role: button;
+        accessible-label: tile.name;
+        accessible-description: tile.count;
+        accessible-enabled: !root.dimmed;
+        accessible-action-default => { if (!root.busy && !root.dimmed) { root.drill(index); } }
+        opacity: root.dimmed ? 0.41 : 1.0;
+
+        Path {
+            x: 0;
+            y: 0;
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: root.width / 1px;
+            viewbox-height: root.height / 1px;
+            commands: shape.path;
+            fill: parent.tile.fill;
+            stroke: parent.chosen || parent.highlighted ? #f2e6fa : transparent;
+            stroke-width: parent.chosen || parent.drop-highlighted ? 2px : parent.highlighted ? 1px : 0px;
+            stroke-line-join: round;
+        }
+
+        VerticalLayout {
+            property <FolderTile> tile: parent.tile;
+            // Keep the label within the available space at its position inside the Gem.
+            x: (shape.label-x * 1px - self.width / 2).clamp(7px, max(7px, root.width - self.width - 7px));
+            y: shape.label-y * 1px - self.height / 2;
+            width: shape.label-width * 1px;
+            height: parent.tile.icon == "" ? 45px : 69px;
+            spacing: 3px;
+
+            if parent.tile.icon != "" : Text {
+                text: parent.tile.icon;
+                color: parent.tile.ink;
+                font-family: "Segoe UI Symbol";
+                font-size: 22px;
+                horizontal-alignment: center;
+            }
+            label := Text {
+                text: parent.tile.name;
+                color: parent.tile.ink;
+                font-size: 17px;
+                font-weight: 700;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+            count := Text {
+                text: parent.tile.count;
+                color: parent.tile.ink;
+                font-size: 15px;
+                horizontal-alignment: center;
+                overflow: elide;
+            }
+        }
+
+        if root.busy-id != "" && root.tiles[index].id == root.busy-id : Spinner {
+            x: shape.label-x * 1px - self.width / 2;
+            y: shape.label-y * 1px + 26px;
+            width: 28px;
+            height: 28px;
+            indeterminate: true;
+        }
+    }
+
+    // DropArea dispatch consumes a release even if it returns DragAction.none.
+    // Route the pane's single rectangular target by the exact polygon at the pointer.
+    target := DropArea {
+        can-drop(event) => {
+            let index = !root.accepts-drop || root.busy || root.drag-avatar-id(event.data) == "" ? -1
+                : root.index-at(event.position.x, event.position.y);
+            root.drag-hovered = index >= 0 && root.tiles[index].editable ? index : -1;
+            return root.drag-hovered >= 0 ? DragAction.copy : DragAction.none;
+        }
+        dropped(event) => {
+            let id = root.drag-avatar-id(event.data);
+            let index = root.index-at(event.position.x, event.position.y);
+            if (root.accepts-drop && !root.busy && id != "" && index >= 0 && root.tiles[index].editable) {
+                root.drop(root.tiles[index].id, id);
+                return DragAction.copy;
+            }
+            return DragAction.none;
+        }
+    }
+
+    pointer := TouchArea {
+        mouse-cursor: root.hovered >= 0 && !root.dimmed ? MouseCursor.pointer : MouseCursor.default;
+        pointer-event(event) => {
+            if (!root.busy && event.button == PointerEventButton.right && event.kind == PointerEventKind.down) {
+                let index = root.index-at(self.mouse-x, self.mouse-y);
+                if (index >= 0 && root.tiles[index].editable) {
+                    root.keyboard-index = index;
+                    keys.focus();
+                    root.context(root.tiles[index].id);
+                }
+            }
+        }
+        clicked => {
+            if (!root.busy) {
+                keys.focus();
+                let index = root.index-at(self.mouse-x, self.mouse-y);
+                if (index >= 0) {
+                    root.keyboard-index = index;
+                    if (!root.dimmed) { root.drill(index); }
+                }
+            }
+        }
+    }
+
+    keys := FocusScope {
+        focus-on-click: false;
+        accessible-role: groupbox;
+        accessible-label: root.pane-label;
+        accessible-description: "Use arrow keys or numbers 1 to 0 to choose a tile. Shift F10 opens its actions.";
+        key-pressed(event) => {
+            if (root.busy) { return reject; }
+            let current = min(root.focused-index, root.tiles.length - 1);
+            if (event.text == Key.F10 && event.modifiers.shift && current >= 0 && root.tiles[current].editable) {
+                root.context(root.tiles[current].id);
+                return accept;
+            }
+            if (!root.activate-on-arrow && (event.text == Key.Return || event.text == " ") && current >= 0 && !root.dimmed) {
+                root.drill(current);
+                return accept;
+            }
+            if (event.text == Key.UpArrow || event.text == Key.LeftArrow) {
+                if (current > 0) {
+                    if (root.activate-on-arrow) { root.drill(current - 1); }
+                    else { root.keyboard-index = current - 1; }
+                }
+                return accept;
+            }
+            if (event.text == Key.DownArrow || event.text == Key.RightArrow) {
+                if (current + 1 < root.tiles.length) {
+                    if (root.activate-on-arrow) { root.drill(current + 1); }
+                    else { root.keyboard-index = current + 1; }
+                }
+                return accept;
+            }
+            if (!root.dimmed && event.text.is-float()) {
+                let digit = event.text.to-float();
+                let index = digit == 0 ? 9 : digit - 1;
+                if (index >= 0 && index < root.tiles.length) {
+                    root.keyboard-index = index;
+                    root.drill(index);
+                    return accept;
+                }
+            }
+            return reject;
+        }
+    }
+}

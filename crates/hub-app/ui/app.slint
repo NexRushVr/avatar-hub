@@ -1,0 +1,1226 @@
+import { AboutSlint, Button, CheckBox, ComboBox, Palette, ScrollView, Spinner } from "std-widgets.slint";
+import { AvatarGrid, AvatarTile, GridSort } from "avatar-grid.slint";
+import { AvatarDetailPane, AvatarInfo } from "detail.slint";
+import { FolderTile, GemPane, GemShape } from "gem.slint";
+import { PaneHeading, StatusPill, Theme } from "theme.slint";
+import { Toast, ToastKind } from "toast.slint";
+import { EditorMode, FolderAction, FolderButton, FolderEditor, PaletteColour, RuleRow } from "folder-editor.slint";
+import { CatalogPane, FamilyChoice, FamilyEditor, FamilyEditorRow, FamilyTreePane, FamilyTreeRow, ListRow, UnplacedPane } from "family.slint";
+import { Notes, NotesPage, NotesPanel, NoteCard, NoteGroupView } from "notes.slint";
+import { Account, AccountPanel, AccountWork, PublicAvatarPanel } from "account.slint";
+import { HubLineEdit, VrKeyboard, VrMode } from "vr-keyboard.slint";
+import { StatsPane, StatsPeriod, StatsRow, StatsWorld, TimelineGap, TimelineStint } from "stats.slint";
+import { DiffPanel, DiffRow, ExtrasSetting, HintChip, PhotoCard } from "extras.slint";
+import { QuickRow, QuickWindow } from "quick.slint";
+import { UiLevel } from "ui-level.slint";
+import { FavouriteChoice, FavouritesEditor } from "favourites.slint";
+
+export { AvatarInfo, AvatarTile, FolderTile, GemShape, GridSort }
+export { ToastKind }
+export { EditorMode, FolderAction, PaletteColour, RuleRow }
+export { CatalogPane, FamilyChoice, FamilyEditorRow, FamilyTreeRow }
+export { Notes, NotesPage, NoteCard, NoteGroupView }
+export { Account, AccountWork, VrKeyboard, VrMode }
+export { StatsPeriod, StatsRow, StatsWorld, TimelineGap, TimelineStint }
+export { DiffRow, ExtrasSetting, PhotoCard }
+export { QuickRow, QuickWindow }
+export { UiLevel }
+export { FavouriteChoice }
+export enum LookEditorMode { closed, menu, save, rename, colour, save-mix }
+export enum LookAction { save, rename, colour, delete, remove-missing, save-mix }
+
+component Pane inherits Rectangle {
+    background: Theme.pane;
+    border-color: Theme.line;
+    border-width: 1px;
+    border-radius: 16px;
+    clip: true;
+}
+
+component PaneHeader inherits Rectangle {
+    height: 62px;
+    Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+}
+
+component WindowContent inherits FocusScope {
+    focus-on-click: false;
+    focus-on-tab-navigation: false;
+    VerticalLayout {
+        x: 0;
+        y: 0;
+        width: parent.width;
+        height: parent.height;
+        @children
+    }
+}
+
+// Dimmed full-window backdrop behind an overlay panel. Clicking it (outside the panel) dismisses.
+component Scrim inherits Rectangle {
+    callback dismiss();
+    background: #101016a0;
+    TouchArea { clicked => { root.dismiss(); } }
+}
+
+// The overlay panel itself, sized to its content. Its TouchArea keeps clicks on the panel's
+// empty space from falling through to the Scrim.
+component Panel inherits Rectangle {
+    width: content.preferred-width;
+    height: content.preferred-height;
+    TouchArea {}
+    content := VerticalLayout { @children }
+}
+
+component SettingsScroll inherits ScrollView {
+    callback dismiss();
+    out property <length> settings-height: content.min-height;
+    horizontal-scrollbar-policy: always-off;
+    content-width: self.visible-width;
+    content-height: root.settings-height;
+
+    FocusScope {
+        width: parent.width;
+        height: content.min-height;
+        init => { self.focus(); }
+        key-pressed(event) => {
+            if (event.text == Key.Escape) { root.dismiss(); return accept; }
+            return reject;
+        }
+        content := VerticalLayout {
+            padding: 12px;
+            spacing: 7px;
+            @children
+        }
+    }
+}
+
+export component AppWindow inherits Window {
+    in property <string> window-title: "avatar-hub";
+    title: root.window-title;
+    icon: @image-url("../../../assets/icon/avatar-hub-256.png");
+    preferred-width: 1400px;
+    preferred-height: 820px;
+    min-width: 980px;
+    min-height: 520px;
+    background: Theme.background;
+    default-font-family: "Segoe UI";
+    default-font-size: 15px;
+
+    in property <[FolderTile]> folders;
+    in property <int> active-folder;
+    in property <string> folder-name: "Recent";
+    in property <string> folder-path;
+    in property <string> selected-folder;
+    in property <int> page-count;
+    in property <int> current-page;
+    in property <bool> folder-busy;
+    in-out property <bool> renaming;
+    in-out property <EditorMode> editor-mode;
+    in property <string> editor-target;
+    in property <string> editor-name;
+    in property <string> editor-value;
+    in property <bool> editor-can-remove;
+    in property <string> editor-flag: "?";
+    in property <string> editor-error;
+    in property <string> delete-label: "Delete";
+    in property <[PaletteColour]> colour-presets;
+    in property <[string]> folder-icons;
+    in property <[string]> destination-labels;
+    in property <[string]> destination-ids;
+    in property <[RuleRow]> rule-rows;
+    in-out property <string> rule-count;
+    out property <int> rule-revision: root.preview-revision;
+    in property <[AvatarTile]> avatars;
+    in property <string> avatar-count;
+    in property <string> selected-avatar;
+    in property <string> selected-avatar-colour;
+    in property <bool> selection-missing;
+    in property <int> active-avatar-index: -1;
+    in property <AvatarInfo> avatar-info;
+    in-out property <bool> history-expanded;
+    in property <[FolderTile]> look-catalog;
+    in property <[FolderTile]> look-tiles;
+    in property <int> look-page;
+    in property <int> look-page-count;
+    in property <bool> looks-dimmed: true;
+    in property <string> looks-overlay: "Start VRChat to use looks";
+    in property <string> most-used-look;
+    in property <int> favourites-count;
+    out property <string> favourites-line: UiLevel.level < 1 || root.avatar-info.card.id == "" ? ""
+        : root.favourites-count == 0 ? "Favourites: none" : "Favourites: " + root.favourites-count + " of 8 set";
+    in-out property <bool> favourites-open;
+    in property <bool> favourites-busy;
+    in property <[string]> favourite-labels;
+    in property <[FavouriteChoice]> favourite-choices;
+    in property <[int]> favourite-selections;
+    in property <bool> look-busy;
+    in property <bool> switch-busy;
+    in property <string> switch-target;
+    in property <string> switch-message;
+    in property <string> missing-message;
+    in-out property <LookEditorMode> look-editor-mode;
+    in property <string> look-target;
+    in property <string> look-name;
+    in property <string> look-suggestion;
+    in property <string> look-source;
+    in property <bool> look-ready;
+    in property <string> look-colour;
+    out property <bool> look-confirming: root.confirm-delete;
+    in-out property <CatalogPane> catalog-pane;
+    in property <StatsPeriod> stats-period;
+    in property <bool> stats-folder-active;
+    in property <bool> stats-timeline;
+    in property <bool> stats-busy;
+    in property <string> stats-error;
+    in property <[StatsRow]> stats-top;
+    in property <[StatsRow]> stats-never;
+    in property <[StatsRow]> stats-stale;
+    in property <[StatsWorld]> stats-worlds;
+    in property <[TimelineStint]> timeline-stints;
+    in property <[TimelineGap]> timeline-gaps;
+    in property <[string]> timeline-ticks;
+    in property <string> timeline-day;
+    in property <string> timeline-date;
+    in property <bool> timeline-today;
+    in property <string> timeline-summary;
+    in property <string> hint-id;
+    in property <string> hint-label;
+    in property <bool> hint-muted;
+    in property <bool> mix-muted;
+    in-out property <bool> keep-logs;
+    in property <bool> auto-sync: true;
+    in property <bool> download-thumbs: true;
+    in property <bool> extras-settings-busy;
+    in property <bool> steamvr-tile;
+    in-out property <bool> steamvr-tile-choice: root.steamvr-tile;
+    in property <bool> steamvr-tile-busy;
+    in-out property <int> level-choice: UiLevel.level;
+    in property <string> hotkey;
+    in property <string> mix-prompt;
+    in property <string> twin-id;
+    in property <string> twin-label;
+    in property <string> photo-root;
+    in property <[PhotoCard]> photo-cards;
+    in property <int> photo-count;
+    in property <int> photo-page;
+    in property <int> photo-pages;
+    in property <bool> photos-open;
+    in property <bool> photos-busy;
+    in property <string> photo-error;
+    in-out property <bool> diff-open;
+    in property <bool> diff-busy;
+    in property <string> diff-error;
+    in property <int> diff-index: -1;
+    in property <[string]> diff-labels;
+    in property <[string]> diff-ids;
+    in property <[DiffRow]> diff-rows;
+    in property <string> family-line;
+    in property <string> family-title;
+    in property <[FamilyTreeRow]> family-tree-rows;
+    in property <bool> family-loading;
+    in property <[ListRow]> list-rows;
+    in property <[int]> list-counts: [0, 0, 0];
+    in-out property <int> list-view;
+    in-out property <int> list-sort;
+    in property <bool> list-busy;
+    in-out property <bool> family-edit-open;
+    in property <bool> family-edit-busy;
+    in property <int> family-edit-index: -1;
+    in property <[FamilyEditorRow]> family-fields;
+    in property <[FamilyChoice]> family-parent-choices;
+    in property <[FamilyChoice]> family-relation-choices;
+    in property <[string]> family-parent-labels;
+    in property <[string]> family-relation-labels;
+    in property <string> wearing-id;
+    in property <string> wearing-status;
+    in property <string> logger-status;
+    in property <bool> logger-alive;
+    in property <string> app-version;
+    out property <string> search: search-box.text;
+    out property <GridSort> sort-by: sort.current-index == 0 ? GridSort.last-worn
+        : sort.current-index == 1 ? GridSort.most-worn : GridSort.name;
+    out property <bool> refresh-blocked: root.folder-busy || root.editor-mode != EditorMode.closed
+        || root.look-editor-mode != LookEditorMode.closed || root.renaming
+        || root.favourites-open || root.favourites-busy || root.family-edit-open || root.family-edit-busy
+        || root.diff-open || root.notes-page != NotesPage.closed
+        || Account.open || Account.public-open || settings.is-open || about.is-open || sort.accessible-expanded;
+
+    callback drill(int);
+    callback back();
+    callback drop(string, string);
+    callback folder-page(int);
+    callback folder-context(string);
+    callback avatar-context(string);
+    callback folder-action(FolderAction, string);
+    callback expire-delete();
+    callback preview-rule();
+    callback edit-rule-row(int, RuleRow);
+    callback add-rule-row();
+    callback remove-rule-row(int);
+    callback select-avatar(string);
+    callback choose-stats-period(StatsPeriod);
+    callback choose-stats-page(bool);
+    callback move-timeline-day(bool);
+    callback switch-extra-avatar(string);
+    callback toggle-photos();
+    callback move-photo-page(bool);
+    callback use-photo(int);
+    callback open-comparison();
+    callback choose-comparison(int);
+    callback copy-ai-bundle();
+    callback dismiss-own-mix();
+    callback change-extras-setting(ExtrasSetting, string);
+    callback change-steamvr-tile(bool);
+    callback surprise-me();
+    callback change-ui-level(int);
+    callback update-grid();
+    callback switch-look(string);
+    callback switch-avatar-last-look(string);
+    callback look-context(string);
+    callback open-look-save(bool);
+    callback look-action(LookAction, string);
+    callback turn-look-page(int);
+    callback open-favourites();
+    callback save-favourite(int, int);
+    callback open-family();
+    callback open-family-editor();
+    callback open-unplaced();
+    callback choose-unplaced(string);
+    callback change-list(int, int);
+    callback flag-avatar(string, string);
+    callback save-family-field(int, string);
+    pure callback family-choice-index(bool, string) -> int;
+    pure callback gem-shapes(int, float, float) -> [GemShape];
+    pure callback gem-hit(int, float, float, float, float) -> int;
+    pure callback thumbnail(string, int) -> image;
+    pure callback drag-data(string) -> data-transfer;
+    pure callback drag-avatar-id(data-transfer) -> string;
+
+    property <bool> creating-folder;
+    property <int> preview-revision;
+    property <bool> confirm-delete;
+    property <NotesPage> notes-page: Notes.page;
+    init => { Palette.color-scheme = dark; }
+
+    changed notes-page => {
+        if (root.notes-page != NotesPage.closed) { notes-panel.focus-panel(); }
+    }
+
+    public function show-toast(message: string, kind: ToastKind) {
+        toast.show(message, kind);
+    }
+
+    callback refresh-settings();
+    public function show-settings() { root.refresh-settings(); settings.show(); }
+
+    public function clear-avatar-search() { search-box.text = ""; grid.reset-scroll(); }
+
+    public function keep-grid-scroll(previous-index: int) { grid.keep-scroll(previous-index); }
+
+    public function start-delete-timer() { delete-timer.restart(); }
+    delete-timer := Timer {
+        interval: 3s;
+        running: false;
+        triggered => { root.expire-delete(); self.stop(); }
+    }
+
+    public function confirm-look-delete() {
+        root.confirm-delete = true;
+        look-delete-timer.restart();
+    }
+    look-delete-timer := Timer {
+        interval: 3s;
+        running: false;
+        triggered => { root.confirm-delete = false; self.stop(); }
+    }
+
+    changed look-editor-mode => {
+        root.confirm-delete = false;
+    }
+
+    function queue-preview() {
+        root.preview-revision += 1;
+        root.rule-count = "Checking matches…";
+        preview-timer.restart();
+    }
+    preview-timer := Timer {
+        interval: 180ms;
+        running: false;
+        triggered => {
+            self.stop();
+            if (root.editor-mode == EditorMode.rule) { root.preview-rule(); }
+        }
+    }
+
+    changed editor-mode => {
+        if (root.editor-mode == EditorMode.closed) {
+            root.expire-delete();
+        } else if (root.editor-mode == EditorMode.rule) {
+            root.queue-preview();
+        }
+    }
+
+    WindowContent {
+        width: parent.width;
+        height: parent.height;
+        capture-key-pressed(event) => {
+            // Ctrl+, opens Settings (the usual "preferences" shortcut). Win+, belongs to Windows.
+            if (event.text == "," && event.modifiers.control && !event.modifiers.alt && !event.modifiers.meta) {
+                root.show-settings();
+                return accept;
+            }
+            if (Account.open || Account.public-open) {
+                if (event.text == Key.Escape) {
+                    if (Account.public-open) { Account.public-open = false; }
+                    else { Account.dismiss(); }
+                }
+                return accept;
+            }
+            if (UiLevel.level < 1 || root.notes-page == NotesPage.closed) { return reject; }
+            if (event.text == Key.Escape) { Notes.close(); }
+            else { notes-panel.focus-panel(); }
+            return accept;
+        }
+
+        Rectangle {
+            height: 68px;
+            background: #16161e;
+            Rectangle { y: parent.height - 1px; height: 1px; background: Theme.line; }
+
+            HorizontalLayout {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: parent.height;
+                padding-left: 20px;
+                padding-right: 20px;
+                padding-top: 16px;
+                padding-bottom: 16px;
+                spacing: 13px;
+
+                Rectangle {
+                    width: 34px;
+                    height: 34px;
+                    border-radius: 10px;
+                    background: Theme.accent;
+                    Text {
+                        text: "A";
+                        color: #251022;
+                        font-size: 20px;
+                        font-weight: 800;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                Text {
+                    text: "Avatar Hub";
+                    color: Theme.text;
+                    font-size: 21px;
+                    font-weight: 750;
+                    vertical-alignment: center;
+                    horizontal-stretch: 0;
+                }
+                StatusPill {
+                    max-width: root.hint-visible ? min(215px, root.width * 0.17) : min(350px, root.width * 0.27);
+                    label: root.wearing-status;
+                    ink: root.wearing-id != "" ? Theme.text : Theme.dim;
+                }
+                if root.hint-visible : HintChip {
+                    label: root.hint-label;
+                    switch-busy: root.switch-busy || root.look-busy;
+                    request-switch => { root.switch-extra-avatar(root.hint-id); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                StatusPill {
+                    label: root.logger-status;
+                    ink: root.logger-alive ? Theme.ok : Theme.danger;
+                    fill: root.logger-alive ? #1d302b : #32232e;
+                    dot: true;
+                }
+                if Account.public-message != "" : Button {
+                    height: 36px;
+                    text: Account.public-names.length + " PUBLIC";
+                    accessible-label: Account.public-message;
+                    clicked => { Account.public-open = true; }
+                }
+                search-box := HubLineEdit {
+                    width: root.hint-visible ? min(208px, root.width * 0.16) : min(252px, root.width * 0.2);
+                    height: 36px;
+                    font-size: 15px;
+                    placeholder-text: "Search avatars…";
+                    edited => { grid.reset-scroll(); root.update-grid(); }
+                }
+                if UiLevel.level >= 1 : Button {
+                    height: 36px;
+                    text: "To fix (" + Notes.count + ")";
+                    clicked => { Notes.open-list(); }
+                }
+                Button {
+                    width: 40px;
+                    height: 36px;
+                    text: "…";
+                    accessible-label: "Settings (Ctrl+comma)";
+                    clicked => { root.show-settings(); }
+                }
+            }
+        }
+
+        HorizontalLayout {
+            padding: 18px;
+            spacing: 14px;
+            vertical-stretch: 1;
+
+            Pane {
+                width: min(290px, parent.width * 0.22);
+                VerticalLayout {
+                    PaneHeader {
+                        HorizontalLayout {
+                            padding-left: 14px;
+                            padding-right: 14px;
+                            spacing: 10px;
+                            VerticalLayout {
+                                width: 34px;
+                                alignment: center;
+                                Button {
+                                    height: 34px;
+                                    text: "‹";
+                                    accessible-label: "Back to parent folder";
+                                    enabled: root.folder-path != "" && !root.folder-busy && !root.renaming;
+                                    clicked => { grid.reset-scroll(); root.back(); }
+                                }
+                            }
+                            PaneHeading {
+                                horizontal-stretch: 1;
+                                text: root.folder-path == "" ? "Folders" : root.folder-path;
+                            }
+                            if root.selected-folder != "" : VerticalLayout {
+                                width: 34px;
+                                alignment: center;
+                                Button {
+                                    height: 34px;
+                                    text: "…";
+                                    accessible-label: "Selected folder actions";
+                                    enabled: !root.folder-busy && !root.renaming;
+                                    clicked => { root.folder-context(root.selected-folder); }
+                                }
+                            }
+                        }
+                    }
+                    VerticalLayout {
+                        vertical-stretch: 1;
+                        padding: 11px;
+                        GemPane {
+                            vertical-stretch: 1;
+                            tiles: root.folders;
+                            selected: root.active-folder;
+                            busy: root.folder-busy || root.renaming;
+                            shapes(count, w, h) => { return root.gem-shapes(count, w, h); }
+                            hit(count, w, h, x, y) => { return root.gem-hit(count, w, h, x, y); }
+                            drag-avatar-id(data) => { return root.drag-avatar-id(data); }
+                            drill(index) => { grid.reset-scroll(); root.drill(index); }
+                            drop(folder, id) => { root.drop(folder, id); }
+                            context(folder) => { root.folder-context(folder); }
+                        }
+                        if root.page-count > 1 : Flickable {
+                            height: 32px;
+                            content-width: max(self.width, root.page-count * 25px);
+                            content-height: self.height;
+                            content-x: -min(self.content-width - self.width, max(0px, root.current-page * 25px - self.width / 2));
+                            HorizontalLayout {
+                                x: max(0px, (parent.width - root.page-count * 25px) / 2);
+                                width: root.page-count * 25px;
+                                spacing: 2px;
+                                for page in root.page-count : Button {
+                                    min-width: 0px;
+                                    text: page == root.current-page ? "●" : "○";
+                                    accessible-label: "Folder page " + (page + 1) + " of " + root.page-count;
+                                    enabled: !root.folder-busy && !root.renaming;
+                                    clicked => { root.folder-page(page); }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle { height: 1px; background: Theme.line; }
+                    if !root.renaming : HorizontalLayout {
+                        height: 56px;
+                        padding: 9px;
+                        spacing: 8px;
+                        FolderButton {
+                            label: "New folder";
+                            working: root.folder-busy && root.creating-folder;
+                            enabled: !root.folder-busy;
+                            clicked => { root.creating-folder = true; root.folder-action(FolderAction.create, ""); }
+                        }
+                        if root.folder-busy && !root.creating-folder && root.editor-mode == EditorMode.closed : Spinner { indeterminate: true; }
+                    }
+                    if root.renaming : FocusScope {
+                        height: rename-content.min-height;
+                        key-pressed(event) => {
+                            if (event.text == Key.Escape && !root.folder-busy) { root.renaming = false; return accept; }
+                            return reject;
+                        }
+                        rename-content := VerticalLayout {
+                            padding: 9px;
+                            spacing: 6px;
+                            name-edit := HubLineEdit {
+                                text: "";
+                                placeholder-text: root.editor-name;
+                                accessible-label: "Folder name";
+                                enabled: !root.folder-busy;
+                                init => { self.focus(); }
+                                accepted => { root.folder-action(FolderAction.save-name, self.text); }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                FolderButton { label: "Save name"; working: root.folder-busy; enabled: !root.folder-busy; clicked => { root.folder-action(FolderAction.save-name, name-edit.text); } }
+                                Button { text: "Cancel"; enabled: !root.folder-busy; clicked => { root.renaming = false; } }
+                            }
+                        }
+                    }
+                }
+            }
+
+            Pane {
+                horizontal-stretch: 1;
+                VerticalLayout {
+                    PaneHeader {
+                        HorizontalLayout {
+                            visible: root.catalog-pane == CatalogPane.avatars;
+                            padding-left: 17px;
+                            padding-right: 15px;
+                            spacing: 11px;
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                horizontal-stretch: 1;
+                                PaneHeading { text: "Avatars"; }
+                                Text {
+                                    text: root.folder-name + " · " + root.avatar-count;
+                                    color: Theme.dim;
+                                    font-size: 15px;
+                                    overflow: elide;
+                                }
+                            }
+                            VerticalLayout {
+                                width: 132px;
+                                alignment: center;
+                                sort := ComboBox {
+                                    min-width: 0px;
+                                    height: 34px;
+                                    model: ["Last worn", "Most worn", "Name"];
+                                    accessible-label: "Sort avatars";
+                                    selected => { grid.reset-scroll(); root.update-grid(); }
+                                }
+                            }
+                            if UiLevel.level >= 1 && root.selected-folder != "" : VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    height: 34px;
+                                    text: "Surprise me";
+                                    enabled: !root.folder-busy;
+                                    clicked => { root.surprise-me(); }
+                                }
+                            }
+                        }
+                        if UiLevel.level >= 1 && root.catalog-pane == CatalogPane.stats : HorizontalLayout {
+                            padding-left: 17px;
+                            padding-right: 15px;
+                            spacing: 8px;
+                            PaneHeading { text: "Stats"; horizontal-stretch: 1; }
+                            VerticalLayout {
+                                alignment: center;
+                                Button { text: "Overview"; checkable: true; checked: !root.stats-timeline; clicked => { root.choose-stats-page(false); } }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button { text: "Timeline"; checkable: true; checked: root.stats-timeline; clicked => { root.choose-stats-page(true); } }
+                            }
+                        }
+                        if (UiLevel.level >= 2 && root.catalog-pane == CatalogPane.family)
+                            || (UiLevel.level >= 1 && root.catalog-pane == CatalogPane.unplaced) : HorizontalLayout {
+                            padding-left: 17px;
+                            padding-right: 15px;
+                            spacing: 10px;
+                            PaneHeading {
+                                horizontal-stretch: 1;
+                                text: root.catalog-pane == CatalogPane.family
+                                    ? (root.family-title == "" ? "Family" : root.family-title)
+                                    : root.list-view == 0 ? "Unplaced avatars" : root.list-view == 1 ? "Ignored avatars" : "Marked for cleanup";
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Button {
+                                    height: 34px;
+                                    text: root.stats-folder-active ? "Back to stats" : "Back to avatars";
+                                    clicked => { root.catalog-pane = root.stats-folder-active ? CatalogPane.stats : CatalogPane.avatars; }
+                                }
+                            }
+                        }
+                    }
+                    Rectangle {
+                        vertical-stretch: 1;
+                        grid := AvatarGrid {
+                            visible: root.catalog-pane == CatalogPane.avatars;
+                            cards: root.avatars;
+                            wearing-id: root.wearing-id;
+                            selected-id: root.selected-avatar;
+                            active-index: root.active-avatar-index;
+                            filtering: root.search != "";
+                            empty-message: root.selected-folder != ""
+                                ? "Drag avatars from All onto this folder, or right-click an avatar and pick Add to folder. A rule (… button above the folders) can fill it automatically."
+                                : "Turn on OSC in VRChat and wear an avatar to see it here. Or sign in under Settings to list your own avatars.";
+                            thumbnail(path, revision) => { return root.thumbnail(path, revision); }
+                            drag-data(id) => { return root.drag-data(id); }
+                            select(id) => { root.select-avatar(id); }
+                            switch-last-look(id) => { root.switch-avatar-last-look(id); }
+                            context(id) => { root.avatar-context(id); }
+                        }
+                        if UiLevel.level >= 2 && root.catalog-pane == CatalogPane.family : FamilyTreePane {
+                            rows: root.family-tree-rows;
+                            loading: root.family-loading;
+                            selected-avatar: root.selected-avatar;
+                            select(id) => { root.select-avatar(id); }
+                        }
+                        if UiLevel.level >= 1 && root.catalog-pane == CatalogPane.unplaced : UnplacedPane {
+                            rows: root.list-rows;
+                            view: root.list-view;
+                            sort: root.list-sort;
+                            counts: root.list-counts;
+                            busy: root.list-busy;
+                            choose(id) => { root.choose-unplaced(id); }
+                            flag(id, flag) => { root.flag-avatar(id, flag); }
+                            change(view, sort) => { root.change-list(view, sort); }
+                        }
+                        if UiLevel.level >= 1 && root.catalog-pane == CatalogPane.stats : StatsPane {
+                            period: root.stats-period;
+                            timeline: root.stats-timeline;
+                            busy: root.stats-busy;
+                            error: root.stats-error;
+                            top: root.stats-top;
+                            never: root.stats-never;
+                            stale: root.stats-stale;
+                            worlds: root.stats-worlds;
+                            stints: root.timeline-stints;
+                            gaps: root.timeline-gaps;
+                            ticks: root.timeline-ticks;
+                            date: root.timeline-date;
+                            today: root.timeline-today;
+                            summary: root.timeline-summary;
+                            choose-period(period) => { root.choose-stats-period(period); }
+                            move-day(next) => { root.move-timeline-day(next); }
+                            select(id) => { root.select-avatar(id); }
+                        }
+                    }
+                }
+            }
+
+            detail-pane := Pane {
+                width: min(342px, parent.width * 0.30);
+                VerticalLayout {
+                    PaneHeader {
+                        HorizontalLayout {
+                            padding-left: 16px;
+                            padding-right: 16px;
+                            spacing: 8px;
+                            PaneHeading { text: "Avatar"; horizontal-stretch: 1; }
+                            if UiLevel.level >= 1 && root.avatar-info.card.id != "" : VerticalLayout {
+                                alignment: center;
+                                Button { height: 34px; text: "Mark"; clicked => { Notes.mark(); } }
+                            }
+                            if root.selected-avatar != "" && root.selected-avatar == root.avatar-info.card.id : VerticalLayout {
+                                width: 34px;
+                                alignment: center;
+                                FolderButton {
+                                    height: 34px;
+                                    label: "⋯";
+                                    a11y-label: "Avatar menu";
+                                    symbol: true;
+                                    enabled: !root.folder-busy;
+                                    clicked => { root.avatar-context(root.selected-avatar); }
+                                }
+                            }
+                            if UiLevel.level >= 2 && root.avatar-info.card.id != "" : VerticalLayout {
+                                alignment: center;
+                                FolderButton {
+                                    height: 34px;
+                                    label: "Edit family";
+                                    enabled: !root.family-edit-busy;
+                                    working: root.family-edit-busy && !root.family-edit-open;
+                                    clicked => { root.open-family-editor(); }
+                                }
+                            }
+                        }
+                    }
+                    AvatarDetailPane {
+                        vertical-stretch: 1;
+                        info: root.avatar-info;
+                        compact-actions: detail-pane.width < 338px;
+                        history-expanded <=> root.history-expanded;
+                        selection-missing: root.selection-missing;
+                        look-tiles: root.look-tiles;
+                        look-page: root.look-page;
+                        look-page-count: root.look-page-count;
+                        looks-dimmed: root.looks-dimmed;
+                        looks-overlay: root.looks-overlay;
+                        most-used-look: root.most-used-look;
+                        favourites-line: root.favourites-line;
+                        favourites-busy: root.favourites-busy;
+                        look-busy: root.look-busy;
+                        switch-busy: root.switch-busy;
+                        switch-target: root.switch-target;
+                        switch-message: root.switch-message;
+                        missing-message: root.missing-message;
+                        family-line: root.family-line;
+                        twin-label: root.twin-label;
+                        mix-prompt: root.mix-muted ? "" : root.mix-prompt;
+                        photo-cards: root.photo-cards;
+                        photo-count: root.photo-count;
+                        photo-page: root.photo-page;
+                        photo-pages: root.photo-pages;
+                        photos-open: root.photos-open;
+                        photos-busy: root.photos-busy;
+                        photo-error: root.photo-error;
+                        open-family => { root.open-family(); }
+                        shapes(n, w, h) => { return root.gem-shapes(n, w, h); }
+                        hit(n, w, h, x, y) => { return root.gem-hit(n, w, h, x, y); }
+                        switch-look(id) => { root.switch-look(id); }
+                        look-context(id) => { root.look-context(id); }
+                        save-look => { root.open-look-save(false); }
+                        edit-favourites => { root.open-favourites(); }
+                        switch-twin => { root.switch-extra-avatar(root.twin-id); }
+                        compare => { root.open-comparison(); }
+                        copy-ai-bundle => { root.copy-ai-bundle(); }
+                        save-mix => { root.open-look-save(true); }
+                        dismiss-mix => { root.dismiss-own-mix(); }
+                        toggle-photos => { root.toggle-photos(); }
+                        turn-photo-page(next) => { root.move-photo-page(next); }
+                        use-photo(index) => { root.use-photo(index); }
+                        remove-missing => { root.look-action(LookAction.remove-missing, ""); }
+                        turn-page(page) => { root.turn-look-page(page); }
+                        thumbnail(path, revision) => { return root.thumbnail(path, revision); }
+                    }
+                }
+            }
+        }
+    }
+
+    changed folder-busy => { if (!root.folder-busy) { root.creating-folder = false; } }
+
+    property <bool> hint-visible: UiLevel.level >= 1 && root.hint-id != "" && !root.hint-muted;
+    changed diff-open => { if (root.diff-open) { diff-panel.focus-panel(); } }
+
+    Rectangle {
+        visible: UiLevel.level >= 2 && root.diff-open;
+        width: parent.width;
+        height: parent.height;
+        background: #0c0a11b8;
+        TouchArea { }
+        FocusScope {
+            height: 100%;
+            width: 100%;
+            focus-on-click: false;
+            focus-on-tab-navigation: false;
+            capture-key-pressed(event) => {
+                if (event.text == Key.Escape) { root.diff-open = false; return accept; }
+                return reject;
+            }
+            diff-panel := DiffPanel {
+                x: (parent.width - self.width) / 2;
+                y: (parent.height - self.height) / 2;
+                width: min(750px, parent.width - 36px);
+                height: min(545px, parent.height - 54px);
+                avatar: root.avatar-info.card.name;
+                labels: root.diff-labels;
+                index: root.diff-index;
+                busy: root.diff-busy;
+                error: root.diff-error;
+                rows: root.diff-rows;
+                choose(index) => { root.choose-comparison(index); }
+                dismiss => { root.diff-open = false; }
+            }
+        }
+    }
+
+    if root.favourites-open && UiLevel.level >= 1 : Scrim {
+        dismiss => { root.favourites-open = false; }
+        Panel {
+            x: (root.width - self.width) / 2;
+            y: (root.height - self.height) / 2;
+            FavouritesEditor {
+                avatar: root.avatar-info.card.name;
+                labels: root.favourite-labels;
+                selections: root.favourite-selections;
+                busy: root.favourites-busy;
+                pick(slot, choice) => { root.save-favourite(slot, choice); }
+                dismiss => { root.favourites-open = false; }
+                init => { self.focus-editor(); }
+            }
+        }
+    }
+
+    toast := Toast {
+        x: (root.width - self.width) / 2;
+        y: root.height - 67px;
+        width: min(self.preferred-width, root.width - 32px);
+    }
+
+    // Editors are overlays driven by their mode: clicking the dimmed area around one closes it
+    // (unless it is saving), and Close/Cancel/Esc just reset the mode, so nothing can get stuck.
+    if root.editor-mode != EditorMode.closed : Scrim {
+        dismiss => { if (!root.folder-busy) { root.editor-mode = EditorMode.closed; } }
+        Panel {
+        x: (root.width - 520px) / 2;
+        y: 82px;
+        FolderEditor {
+            mode: root.editor-mode;
+            name: root.editor-name;
+            value: root.editor-value;
+            flag: root.editor-flag;
+            error: root.editor-error;
+            folder-name: root.folder-name;
+            can-remove: root.selected-folder != "" && root.editor-can-remove;
+            busy: root.folder-busy;
+            delete-label: root.delete-label;
+            colours: root.colour-presets;
+            icons: root.folder-icons;
+            rows: root.rule-rows;
+            preview: root.rule-count;
+            destinations: root.destination-labels;
+            destination-ids: root.destination-ids;
+            action(action, value) => { root.folder-action(action, value); }
+            dismiss => { root.editor-mode = EditorMode.closed; }
+            edit-row(index, row) => { root.edit-rule-row(index, row); root.queue-preview(); }
+            add-row => { root.add-rule-row(); root.queue-preview(); }
+            remove-row(index) => { root.remove-rule-row(index); root.queue-preview(); }
+            init => { self.focus-menu(); }
+        }
+        }
+    }
+
+    if root.look-editor-mode != LookEditorMode.closed
+        && (UiLevel.level >= 2 || root.look-editor-mode != LookEditorMode.save-mix) : Scrim {
+        dismiss => { if (!root.look-busy) { root.look-editor-mode = LookEditorMode.closed; } }
+        Panel {
+        x: (root.width - 350px) / 2;
+        y: 110px;
+        Rectangle {
+            width: 350px;
+            height: look-form.min-height;
+            background: Theme.raised;
+            border-width: 1px;
+            border-color: #555268;
+            border-radius: 14px;
+
+            FocusScope {
+                init => { if (root.look-editor-mode == LookEditorMode.menu) { self.focus(); } }
+                key-pressed(event) => {
+                    if (event.text == Key.Escape && !root.look-busy) {
+                        root.look-editor-mode = LookEditorMode.closed;
+                        return accept;
+                    }
+                    return reject;
+                }
+
+                look-form := VerticalLayout {
+                    padding: 16px;
+                    spacing: 9px;
+                    PaneHeading {
+                        text: root.look-editor-mode == LookEditorMode.save ? "Save look"
+                            : root.look-editor-mode == LookEditorMode.save-mix ? "Save this mix as a look"
+                            : root.look-editor-mode == LookEditorMode.rename ? "Rename look"
+                            : root.look-editor-mode == LookEditorMode.colour ? "Look colour" : root.look-name;
+                    }
+                    if root.look-editor-mode == LookEditorMode.menu : VerticalLayout {
+                        spacing: 6px;
+                        Button { text: "Rename"; enabled: !root.look-busy; clicked => { root.look-editor-mode = LookEditorMode.rename; } }
+                        Button { text: "Colour…"; enabled: !root.look-busy; clicked => { root.look-editor-mode = LookEditorMode.colour; } }
+                        FolderButton {
+                            label: root.confirm-delete ? "Click again to delete" : "Delete";
+                            working: root.look-busy;
+                            enabled: !root.look-busy;
+                            clicked => { root.look-action(LookAction.delete, ""); }
+                        }
+                    }
+                    if root.look-editor-mode == LookEditorMode.save || root.look-editor-mode == LookEditorMode.rename || root.look-editor-mode == LookEditorMode.save-mix : VerticalLayout {
+                        spacing: 6px;
+                        property <LookAction> action: root.look-editor-mode == LookEditorMode.save ? LookAction.save
+                            : root.look-editor-mode == LookEditorMode.save-mix ? LookAction.save-mix : LookAction.rename;
+                        if root.look-editor-mode == LookEditorMode.save && root.look-source != "" : Text {
+                            text: root.look-source;
+                            wrap: word-wrap;
+                            color: Theme.text;
+                            accessible-role: text;
+                        }
+                        look-name-edit := HubLineEdit {
+                            text: "";
+                            placeholder-text: root.look-editor-mode == LookEditorMode.rename ? root.look-name : root.look-suggestion;
+                            accessible-label: "Look name";
+                            enabled: !root.look-busy || (parent.action == LookAction.save && !root.look-ready);
+                            init => { self.focus(); }
+                            accepted => { if (parent.action != LookAction.save || root.look-ready) { root.look-action(parent.action, self.text); } }
+                        }
+                        FolderButton {
+                            label: "Save look";
+                            working: root.look-busy;
+                            enabled: !root.look-busy && (parent.action != LookAction.save || root.look-ready);
+                            clicked => { root.look-action(parent.action, look-name-edit.text); }
+                        }
+                    }
+                    if root.look-editor-mode == LookEditorMode.colour : VerticalLayout {
+                        spacing: 6px;
+                        look-hex := HubLineEdit {
+                            text: root.look-colour;
+                            placeholder-text: "#RRGGBB";
+                            accessible-label: "Look colour as hex";
+                            enabled: !root.look-busy;
+                            init => { self.focus(); self.select-all(); }
+                            accepted => { root.look-action(LookAction.colour, self.text); }
+                        }
+                        HorizontalLayout {
+                            spacing: 6px;
+                            FolderButton {
+                                label: "Save colour";
+                                working: root.look-busy;
+                                enabled: !root.look-busy;
+                                clicked => { root.look-action(LookAction.colour, look-hex.text); }
+                            }
+                            Button { text: "Use default"; enabled: !root.look-busy; clicked => { root.look-action(LookAction.colour, ""); } }
+                        }
+                    }
+                    Button { text: "Cancel"; enabled: !root.look-busy; clicked => { root.look-editor-mode = LookEditorMode.closed; } }
+                }
+            }
+        }
+        }
+    }
+
+    if UiLevel.level >= 2 && root.family-edit-open : Scrim {
+        dismiss => { if (!root.family-edit-busy) { root.family-edit-open = false; } }
+        Panel {
+        x: (root.width - 566px) / 2;
+        y: 82px;
+        FamilyEditor {
+            height: min(530px, root.height - 96px);
+            avatar-name: root.avatar-info.card.name;
+            fields: root.family-fields;
+            parents: root.family-parent-choices;
+            relations: root.family-relation-choices;
+            parent-labels: root.family-parent-labels;
+            relation-labels: root.family-relation-labels;
+            busy: root.family-edit-busy;
+            edit-index: root.family-edit-index;
+            choice-index(parent-choice, value) => { return root.family-choice-index(parent-choice, value); }
+            save(index, value) => { root.save-family-field(index, value); }
+            close => { root.family-edit-open = false; }
+        }
+        }
+    }
+
+    // Notes.close() itself refuses while recording or saving.
+    Scrim {
+        visible: UiLevel.level >= 1 && root.notes-page != NotesPage.closed;
+        dismiss => { Notes.close(); }
+        Panel {
+        x: (parent.width - self.width) / 2;
+        y: max(8px, (parent.height - self.height) / 2);
+        notes-panel := NotesPanel {
+            list-height: min(608px, root.height - 40px);
+        }
+        }
+    }
+
+    // Account.dismiss() itself refuses while saving or signing out.
+    if Account.open : Scrim {
+        dismiss => { Account.dismiss(); }
+        Panel {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        AccountPanel {}
+        }
+    }
+
+    if Account.public-open : Scrim {
+        dismiss => { Account.public-open = false; }
+        Panel {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        PublicAvatarPanel {
+            init => { self.focus(); }
+        }
+        }
+    }
+
+    settings := PopupWindow {
+        x: root.width - 336px;
+        y: 58px;
+        width: 316px;
+        height: min(settings-content.settings-height, root.height - 66px);
+        // A menu: clicking anywhere else dismisses it.
+        close-policy: close-on-click-outside;
+        Rectangle {
+            width: 100%;
+            height: 100%;
+            background: Theme.raised;
+            border-color: #555268;
+            border-width: 1px;
+            border-radius: 12px;
+            settings-content := SettingsScroll {
+                dismiss => { settings.close(); }
+                PaneHeading { text: "Settings"; }
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: "Show";
+                        color: Theme.text;
+                        font-size: 15px;
+                        vertical-alignment: center;
+                    }
+                    ComboBox {
+                        model: ["Minimal", "Standard", "Everything"];
+                        current-index <=> root.level-choice;
+                        enabled: !root.folder-busy;
+                        accessible-label: "Show";
+                        selected => { root.change-ui-level(self.current-index); }
+                    }
+                }
+                Text {
+                    text: "Hides features; nothing is deleted.";
+                    color: Theme.dim;
+                    font-size: 14px;
+                }
+                VerticalLayout {
+                    spacing: 3px;
+                    CheckBox {
+                        text: "Show in the SteamVR dashboard";
+                        checked <=> root.steamvr-tile-choice;
+                        enabled: !root.steamvr-tile-busy;
+                        toggled => { root.change-steamvr-tile(self.checked); }
+                    }
+                    Text {
+                        text: "Adds an Avatar Hub tile next to Desktop in SteamVR. Starts with SteamVR.";
+                        color: Theme.dim;
+                        font-size: 14px;
+                        wrap: word-wrap;
+                    }
+                }
+                Button {
+                    text: "Get all my avatars from VRChat";
+                    accessible-label: "Get all my avatars from VRChat. Opens sign-in first if you are signed out";
+                    clicked => {
+                        settings.close();
+                        if (Account.signed-in) { Account.refresh(); } else { Account.open = true; }
+                    }
+                }
+                CheckBox {
+                    text: "Pull my avatar list once a day";
+                    checked: root.auto-sync;
+                    enabled: !root.extras-settings-busy;
+                    toggled => { root.change-extras-setting(ExtrasSetting.auto-sync, self.checked ? "1" : "0"); }
+                }
+                CheckBox {
+                    text: "Download thumbnails";
+                    checked: root.download-thumbs;
+                    enabled: !root.extras-settings-busy;
+                    toggled => { root.change-extras-setting(ExtrasSetting.thumbnails, self.checked ? "1" : "0"); }
+                }
+                CheckBox {
+                    text: "Keep a copy of my VRChat logs";
+                    checked <=> root.keep-logs;
+                    enabled: !root.extras-settings-busy;
+                    toggled => { root.change-extras-setting(ExtrasSetting.keep-logs, self.checked ? "1" : "0"); }
+                }
+                Text {
+                    text: "Copies include the names of people you met. Other players' avatar lines are always left out. Turning this off keeps existing copies.";
+                    color: Theme.dim;
+                    font-size: 14px;
+                    wrap: word-wrap;
+                }
+                Button { text: "VRChat account"; clicked => { settings.close(); Account.open = true; } }
+                if UiLevel.level >= 1 : Button {
+                    text: "Unplaced · ignored · cleanup (" + root.list-counts[0] + ")";
+                    clicked => { settings.close(); root.open-unplaced(); }
+                }
+                if UiLevel.level >= 2 : Text { text: "Speech model"; color: Theme.text; font-size: 15px; }
+                if UiLevel.level >= 2 : ComboBox {
+                    model: ["Base (60 MB, better)", "Tiny (32 MB, lighter)"];
+                    current-index: Notes.model-index;
+                    enabled: !Notes.model-busy;
+                    accessible-label: "Speech model";
+                    selected => { Notes.change-model(self.current-index); }
+                }
+                if UiLevel.level >= 1 : CheckBox {
+                    text: "Mute world hints";
+                    checked: root.hint-muted;
+                    enabled: !root.extras-settings-busy;
+                    toggled => { root.change-extras-setting(ExtrasSetting.world-hint, self.checked ? "1" : "0"); }
+                }
+                if UiLevel.level >= 2 : CheckBox {
+                    text: "Mute own-mix prompts";
+                    checked: root.mix-muted;
+                    enabled: !root.extras-settings-busy;
+                    toggled => { root.change-extras-setting(ExtrasSetting.own-mix, self.checked ? "1" : "0"); }
+                }
+                Text { text: "Quick switcher hotkey"; color: Theme.text; font-size: 15px; }
+                HorizontalLayout {
+                    spacing: 6px;
+                    hotkey-edit := HubLineEdit {
+                        text: root.hotkey;
+                        accessible-label: "Quick switcher hotkey, for example Ctrl+Shift+F12";
+                        enabled: !root.extras-settings-busy;
+                        accepted => { root.change-extras-setting(ExtrasSetting.hotkey, self.text); }
+                    }
+                    Button {
+                        text: "Apply";
+                        accessible-label: "Apply quick switcher hotkey";
+                        enabled: !root.extras-settings-busy;
+                        clicked => { root.change-extras-setting(ExtrasSetting.hotkey, hotkey-edit.text); }
+                    }
+                    Button {
+                        text: "Off";
+                        accessible-label: "Turn off the quick switcher hotkey";
+                        enabled: !root.extras-settings-busy && root.hotkey != "off";
+                        clicked => { root.change-extras-setting(ExtrasSetting.hotkey, "off"); }
+                    }
+                }
+                if UiLevel.level >= 2 : Text { text: "VRChat photos folder"; color: Theme.text; font-size: 15px; }
+                if UiLevel.level >= 2 : HorizontalLayout {
+                    spacing: 6px;
+                    photo-folder := HubLineEdit {
+                        text: root.photo-root;
+                        placeholder-text: "Default: Pictures / VRChat";
+                        accessible-label: "VRChat photos folder override";
+                        enabled: !root.extras-settings-busy;
+                        accepted => { root.change-extras-setting(ExtrasSetting.photo-root, self.text); }
+                    }
+                    Button {
+                        text: "Apply";
+                        accessible-label: "Apply photos folder";
+                        enabled: !root.extras-settings-busy;
+                        clicked => { root.change-extras-setting(ExtrasSetting.photo-root, photo-folder.text); }
+                    }
+                }
+                Button { text: "About Avatar Hub"; clicked => { settings.close(); about.show(); } }
+                Button { text: "Close"; clicked => { settings.close(); } }
+            }
+        }
+    }
+
+    about := PopupWindow {
+        x: (root.width - 310px) / 2;
+        y: 86px;
+        Rectangle {
+            width: 310px;
+            height: 212px;
+            background: Theme.raised;
+            border-color: #555268;
+            border-width: 1px;
+            border-radius: 14px;
+            VerticalLayout {
+                padding: 14px;
+                spacing: 6px;
+                PaneHeading { text: "Avatar Hub " + root.app-version; }
+                AboutSlint { height: 108px; }
+                Button { text: "Close"; clicked => { about.close(); } }
+            }
+        }
+    }
+}

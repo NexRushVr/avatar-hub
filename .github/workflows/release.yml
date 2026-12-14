@@ -1,0 +1,38 @@
+name: Windows release
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Check that the tag matches the version
+        run: |
+          $version = (Select-String -LiteralPath Cargo.toml -Pattern '^version = "([^"]+)"').Matches[0].Groups[1].Value
+          if ("v$version" -ne $env:GITHUB_REF_NAME) { throw "Tag $env:GITHUB_REF_NAME does not match version $version" }
+      - name: Build release
+        run: |
+          $env:CARGO_ENCODED_RUSTFLAGS = @(
+            "--remap-path-prefix=$env:USERPROFILE=/build"
+            "--remap-path-prefix=$env:GITHUB_WORKSPACE=/src"
+            "-Ctarget-feature=+crt-static"
+          ) -join [char]31
+          cargo build --release --workspace --locked --target x86_64-pc-windows-msvc
+      - name: Package and checksum
+        shell: powershell
+        run: ./tools/install/package.ps1 -ReleaseDir target/x86_64-pc-windows-msvc/release
+      - name: Publish zip and checksum
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $zip = (Get-ChildItem -LiteralPath dist -Filter *.zip -File).FullName
+          gh release create "$env:GITHUB_REF_NAME" "$zip" dist/SHA256SUMS.txt --verify-tag --generate-notes
