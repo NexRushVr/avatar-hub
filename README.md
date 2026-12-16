@@ -1,5 +1,7 @@
 # Avatar Hub
 
+> **AI-assisted:** built with help from AI coding tools.
+
 Save your VRChat avatar's look, then go try anything. One click brings it back.
 
 Avatar Hub is a free Windows app. It saves your avatar's toggles and sliders as looks, sorts your avatars into folders, shows what you wear most and has a SteamVR tile.
